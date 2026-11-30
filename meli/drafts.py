@@ -138,10 +138,12 @@ def build_item(draft, settings, user_products=False, overrides=True):
     else:
         # A user-products seller sends family_name and Mercado Libre builds the title;
         # any other seller sends title, and family_name is refused as invalid.
+        # A copied listing keeps its own title (draft.title); empty, the product's.
+        title = (draft.title or "").strip() or listed.title
         if user_products:
-            body["family_name"] = listed.title
+            body["family_name"] = title
         else:
-            body["title"] = listed.title
+            body["title"] = title
         # The draft's own pick (fast listings, or chosen from a scraped listing), else the product's. One
         # uploaded from another listing goes by its own picture id (upload_pictures), the rest by URL.
         uploaded = draft.picture_ids or {}

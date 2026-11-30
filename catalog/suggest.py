@@ -449,3 +449,65 @@ def fix_listing(sent, response, schema, user_product_seller, name, brand, attrib
         raise ai.SuggestionFailed("no body")
     changes = [item for item in answer.get("changes") or [] if isinstance(item, dict)][:40]
     return body, changes
+
+
+FLAGGED_PROMPT = (
+    "You review Mercado Libre Argentina listings that Mercado Libre moderated (status under_review; forbidden "
+    "means it took the listing down for good). listings are one product family: the same product in several "
+    "variations, each a separate item with its title and characteristics. description is the posted "
+    "description. infractions are Mercado Libre's own reasons, when it gave them; when it gave none, infer the "
+    "most likely policy problem from the title, description, characteristics and category (for example health "
+    "or medical claims without an ANMAT registration, another brand's name, contact details or links, a "
+    "product in a category that doesn't fit it, a prohibited product).\n"
+    "Decide the verdict: \"fixable\" when a corrected new listing can comply, \"not_allowed\" when the product "
+    "itself can't be sold on Mercado Libre (or only with a registration the seller hasn't shown).\n"
+    "When fixable, write the corrected listing in Spanish (Argentina): a title per item (max 60 characters, "
+    "keeping each item's own variation words such as its color), one description for all of them (plain "
+    "text, no contact details, no links, no medical or therapeutic claims), and the characteristics to change: "
+    "only ids that appear in the listings, a new value as text, or null to leave one out. Never change "
+    "SELLER_SKU, prices, pictures, package or the category.\n"
+    "Return ONLY a JSON object: {\"verdict\": \"fixable\" or \"not_allowed\", \"reason\": \"why it was "
+    "moderated, one or two sentences in English\", \"titles\": {\"<item id>\": \"…\"}, \"description\": \"…\", "
+    "\"attributes\": {\"<id>\": \"value or null\"}, \"changes\": [{\"field\": \"title, description or the "
+    "attribute id\", \"why\": \"one short sentence in English\"}]}."
+)
+
+
+def fix_flagged(listings, description, infractions):
+    """Mistral's proposal for a moderated family of listings: a verdict, the likely reason, and a corrected copy.
+
+    listings: [{item_id, title, category_id, status, sub_status, characteristics: [{id, name, value}]}].
+    Gets listing data only: never tokens or costs. Unknown ids, and fields Vimple owns, are dropped.
+    """
+    answer = ai.complete_json(
+        FLAGGED_PROMPT,
+        {"listings": listings, "description": (description or "")[:8000], "infractions": infractions[:20]},
+        retries=1,
+    )
+    item_ids = {str(row["item_id"]) for row in listings}
+    known = {str(item["id"]) for row in listings for item in row.get("characteristics") or []}
+    locked = {"SELLER_SKU", "SELLER_PACKAGE_HEIGHT", "SELLER_PACKAGE_WIDTH", "SELLER_PACKAGE_LENGTH",
+              "SELLER_PACKAGE_WEIGHT", "ITEM_CONDITION"}
+    verdict = "not_allowed" if answer.get("verdict") == "not_allowed" else "fixable"
+    titles = {
+        str(key): str(value).strip()[:60]
+        for key, value in (answer.get("titles") or {}).items()
+        if str(key) in item_ids and isinstance(value, str) and value.strip()
+    } if isinstance(answer.get("titles"), dict) else {}
+    attributes = {}
+    if isinstance(answer.get("attributes"), dict):
+        for key, value in answer["attributes"].items():
+            if str(key) in known and str(key) not in locked and (value is None or isinstance(value, (str, int, float))):
+                attributes[str(key)] = None if value in (None, "", "null") else str(value).strip()[:255]
+    changes = [
+        {"field": str(item.get("field") or "")[:64], "why": str(item.get("why") or "")[:300]}
+        for item in answer.get("changes") or [] if isinstance(item, dict)
+    ][:30]
+    return {
+        "verdict": verdict,
+        "reason": str(answer.get("reason") or "")[:600],
+        "titles": titles,
+        "description": str(answer.get("description") or "").strip()[:50000] if verdict == "fixable" else "",
+        "attributes": attributes if verdict == "fixable" else {},
+        "changes": changes,
+    }

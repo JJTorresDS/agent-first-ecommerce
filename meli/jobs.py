@@ -713,6 +713,12 @@ def dispatch_drafts_job(organization, action, draft_ids=(), **fields):
                 MeliClaimSync.objects.filter(organization=organization).update(
                     state=MeliListingSync.State.FAILED, error="The refresh could not be queued. Try again."
                 )
+            if action == "moderations":
+                from .models import MeliModeration
+
+                MeliModeration.objects.filter(organization=organization, item_id__in=fields.get("item_ids") or []).update(
+                    state=MeliModeration.State.FAILED, error="Could not be queued. Try again."
+                )
 
             # Nothing will pick them up: say so on the drafts instead of leaving them spinning.
             ListingDraft.objects.filter(
@@ -778,6 +784,16 @@ def _run_drafts_payload(payload):
             from .prospects import find_categories
 
             find_categories(organization, [int(pk) for pk in job.get("prospect_ids") or []])
+            return
+        if job.get("action") == "moderations":
+            from .moderation import read_moderations
+
+            read_moderations(organization, [str(item) for item in job.get("item_ids") or []])
+            return
+        if job.get("action") == "copy_description":
+            from .listing_copy import copy_description
+
+            copy_description(organization, job.get("draft_ids") or [])
             return
         if job.get("action") == "claims_sync":
             from .claims import sync_claims

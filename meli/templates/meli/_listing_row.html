@@ -25,6 +25,12 @@
         </form>
       {% endif %}
     {% endwith %}
+    {% if can_edit %}
+      <form method="post" action="{% url 'meli_listing_copy' row.pk %}" class="inline">
+        {% csrf_token %}
+        <br><button type="submit" class="link-button" title="A new draft with this listing's values, to edit and post as a new listing">Copy</button>
+      </form>
+    {% endif %}
   </td>
   <td>
     {% if row.product %}<a href="{% url 'catalog_product' row.product_id %}" title="Linked to the catalog"><span class="sku">{{ row.product.sku }}</span></a>

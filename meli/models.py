@@ -640,6 +640,9 @@ class ListingDraft(ListingSettings):
     width_cm = models.DecimalField("Width (cm)", max_digits=7, decimal_places=1, null=True, blank=True)
     height_cm = models.DecimalField("Height (cm)", max_digits=7, decimal_places=1, null=True, blank=True)
     item_id = models.CharField(max_length=32, blank=True)
+    source_item_id = models.CharField(
+        max_length=32, blank=True, help_text="The Mercado Libre item this draft was copied from (Copy listing)."
+    )
     published_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1064,3 +1067,43 @@ class MeliClaimSync(models.Model):
         if self.state not in {MeliListingSync.State.QUEUED, MeliListingSync.State.RUNNING}:
             return False
         return self.updated_at > timezone.now() - timedelta(minutes=10)
+
+
+class MeliModeration(models.Model):
+    """Why Mercado Libre moderated one of this organization's items (status under_review), as last read.
+
+    One row per organization and item: infractions is Mercado Libre's list from /moderations/infractions,
+    description the item's description (read with it, since pages never call Mercado Libre), ai_fix the
+    last "Suggest a fix" for the item's family. By item_id, since the sync rewrites listing rows.
+    """
+
+    class State(models.TextChoices):
+        QUEUED = "queued", "Reading"
+        OK = "ok", "Read"
+        FAILED = "failed", "Failed"
+
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.CASCADE,
+        related_name="meli_moderations",
+    )
+    item_id = models.CharField(max_length=32)
+    state = models.CharField(max_length=16, choices=State.choices, default=State.QUEUED)
+    error = models.CharField(max_length=300, blank=True)
+    infractions = models.JSONField(default=list, blank=True, help_text="Mercado Libre's infractions, as read.")
+    description = models.TextField(blank=True)
+    ai_fix = models.JSONField(default=dict, blank=True)
+    fetched_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "meli_moderation"
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "item_id"], name="uniq_meli_moderation_org_item"),
+        ]
+
+    def __str__(self):
+        return f"{self.item_id} ({self.state})"
+
+    def busy(self):
+        return self.state == self.State.QUEUED and self.updated_at > timezone.now() - timedelta(minutes=10)

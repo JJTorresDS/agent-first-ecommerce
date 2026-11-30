@@ -139,7 +139,13 @@ class DraftForm(forms.ModelForm):
             for name in ("weight_g", "length_cm", "width_cm", "height_cm"):
                 self.fields[name].validators.append(MinValueValidator(0))
         else:
-            for name in ("title", "weight_g", "length_cm", "width_cm", "height_cm"):
+            # A copied listing keeps its own title; the package comes from the product.
+            dropped = ("weight_g", "length_cm", "width_cm", "height_cm")
+            if self.instance.source_item_id and self.instance.regular():
+                self.fields["title"].help_text = "The copied listing's title. Empty: the product's."
+            else:
+                dropped = ("title", *dropped)
+            for name in dropped:
                 del self.fields[name]
         self.fields["use_defaults"].label = "Use the defaults"
         if self.instance.regular():

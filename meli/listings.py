@@ -140,7 +140,14 @@ def store_items(organization, items):
         )
         for row in rows
     ]
+    from .moderation import queue_newly_flagged
+
+    before = dict(
+        MeliListing.objects.filter(organization=organization, item_id__in=list(items)).values_list("item_id", "status")
+    )
     with transaction.atomic():
+        # Items that just turned under_review: why is read in the worker once this commits.
+        queue_newly_flagged(organization, before, items)
         if listings:
             MeliListing.objects.bulk_create(
                 listings,

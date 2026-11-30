@@ -70,3 +70,19 @@ def claims_due(organization, waiting=None):
         "message": f"{count} Mercado Libre {noun} for your answer: {when}",
         "url": reverse("mercadolibre_claims"),
     }
+
+
+def flagged_listings(organization, waiting=None):
+    """Items Mercado Libre moderated (under review): the bell, the sidebar's Flagged and the tab show the count."""
+    from .moderation import flagged_count
+
+    count = flagged_count(organization)
+    if not count:
+        return None
+    noun = "listing is" if count == 1 else "listings are"
+    return {
+        "kind": "flagged",
+        "count": count,
+        "message": f"{count} Mercado Libre {noun} flagged: see why and relist a fixed copy",
+        "url": reverse("meli_flagged"),
+    }

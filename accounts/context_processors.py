@@ -55,6 +55,8 @@ def nav(request):
         "alert_groups": groups,
         # Mercado Libre claims with a deadline (meli.alerts.claims_due): the sidebar and the Claims tab show it.
         "claims_due": next((group["count"] for group in groups if group.get("kind") == "claims"), 0),
+        # Moderated Mercado Libre listings (meli.alerts.flagged_listings): the sidebar and the Flagged tab.
+        "flagged_count": next((group["count"] for group in groups if group.get("kind") == "flagged"), 0),
         "alert_count": sum(group["count"] for group in groups),
         "nav_name": name,
         "nav_initials": initials,

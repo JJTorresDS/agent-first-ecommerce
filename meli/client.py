@@ -590,3 +590,15 @@ def fetch_open_claims(access_token, seller_id):
         if len(batch) < CLAIMS_PAGE or (isinstance(total, int) and offset >= total):
             break
     return claims
+
+
+def fetch_infractions(access_token, seller_id, item_id):
+    """Mercado Libre's infractions on one of the seller's items: why it was moderated. A list of dicts."""
+    query = urlencode({"related_item_id": item_id, "limit": 50})
+    seller = quote(str(seller_id), safe="")
+    payload = _api_request(
+        access_token, f"https://api.mercadolibre.com/moderations/infractions/{seller}?{query}", expect=(dict, list)
+    )
+    if isinstance(payload, dict):
+        payload = payload.get("infractions", payload.get("results", payload.get("data", [])))
+    return [item for item in payload or [] if isinstance(item, dict)]

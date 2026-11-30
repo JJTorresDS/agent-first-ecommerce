@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}Flagged listings{% endblock %}
+
+{% block content %}
+  {% include "meli/_tabs.html" %}
+  <div class="page-head">
+    <h1>Flagged</h1>
+    {% if can_edit and connected and groups %}
+      <form method="post" class="inline">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="refresh">
+        <button type="submit">Refresh reasons</button>
+      </form>
+    {% endif %}
+  </div>
+  <p class="page-lead">Listings Mercado Libre took down or put on hold, and why. A removed listing can't come back: relist a corrected copy.</p>
+
+  {% if not connected %}
+    <div class="card empty">
+      <p>Mercado Libre isn't connected for this organization.</p>
+      <p><a href="{% url 'mercadolibre_settings' %}">Connect Mercado Libre</a> to see moderated listings.</p>
+    </div>
+  {% elif not groups %}
+    <div class="card empty">
+      <p>No flagged listings.</p>
+      <p class="muted">When Mercado Libre moderates a listing it shows here with its reason, and the bell warns you.</p>
+    </div>
+  {% else %}
+    <div id="flagged"{% if reading %} hx-get="{% url 'meli_flagged' %}?poll=reasons" hx-trigger="every 3s" hx-swap="none"{% endif %}>
+      {% for group in groups %}
+        <section class="card flagged-family" id="family-{{ group.listings.0.item_id }}">
+          <h2>{{ group.family }}</h2>
+          <ul class="flagged-items">
+            {% for listing in group.listings %}
+              <li class="flagged-item">
+                {% if listing.thumbnail %}<img class="thumb" src="{{ listing.thumbnail }}" alt="" loading="lazy" data-zoom>{% else %}<span class="thumb"></span>{% endif %}
+                <div>
+                  <p>
+                    {% if listing.permalink %}<a class="mono" href="{{ listing.permalink }}" target="_blank" rel="noopener">{{ listing.item_id }}</a>{% else %}<span class="mono">{{ listing.item_id }}</span>{% endif %}
+                    · {{ listing.title }}
+                  </p>
+                  <p>{% for label in listing.labels %}<span class="pill{% if forloop.first and listing.forbidden %} warn{% endif %}">{{ label }}</span> {% endfor %}{% if listing.product %}<a href="{% url 'catalog_product' listing.product_id %}"><span class="sku">{{ listing.product.sku }}</span></a>{% endif %}</p>
+                  {% if listing.reasons %}
+                    {% for reason in listing.reasons %}
+                      <p><strong>Mercado Libre says:</strong> {{ reason.reason|default:reason.kind|default:"No reason given" }}{% if reason.remedy %}<br><span class="muted">What to do: {{ reason.remedy }}</span>{% endif %}</p>
+                    {% endfor %}
+                  {% elif not listing.moderation or listing.moderation.busy %}
+                    <p class="muted"><span class="spinner" aria-hidden="true"></span> Reading why from Mercado Libre…</p>
+                  {% elif listing.moderation.state == "failed" %}
+                    <p class="error">Couldn't read why: {{ listing.moderation.error }}</p>
+                  {% else %}
+                    <p class="muted">Mercado Libre gave no reason here. Its email, or the listing on Mercado Libre, says why.</p>
+                  {% endif %}
+                  {% if can_edit %}
+                    <form method="post" action="{% url 'meli_listing_copy' listing.pk %}" class="inline">
+                      {% csrf_token %}
+                      <button type="submit" class="link-button">Copy as it is</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+
+          {% with fix=group.fix %}
+            {% if fix %}
+              <div class="flagged-fix">
+                <p>
+                  <span class="pill{% if fix.verdict == 'fixable' %} active{% else %} warn{% endif %}">{% if fix.verdict == "fixable" %}AI: can be fixed{% else %}AI: not allowed on Mercado Libre{% endif %}</span>
+                  {{ fix.reason }}
+                </p>
+                {% if fix.changes %}
+                  <ul class="fix-changes">{% for change in fix.changes %}<li><span class="mono">{{ change.field }}</span>: {{ change.why }}</li>{% endfor %}</ul>
+                {% endif %}
+                {% if fix.verdict == "fixable" %}
+                  <details>
+                    <summary>See the corrected copy</summary>
+                    {% if fix.titles %}<p><strong>Titles</strong></p><ul>{% for item, title in fix.titles.items %}<li><span class="mono">{{ item }}</span>: {{ title }}</li>{% endfor %}</ul>{% endif %}
+                    {% if fix.attributes %}<p><strong>Characteristics</strong></p><ul>{% for key, value in fix.attributes.items %}<li><span class="mono">{{ key }}</span>: {% if value is None %}<span class="muted">left out</span>{% else %}{{ value }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+                    {% if fix.description %}<p><strong>Description</strong></p><pre class="description-preview">{{ fix.description }}</pre>{% endif %}
+                  </details>
+                {% endif %}
+              </div>
+            {% endif %}
+            {% if can_edit %}
+              <div class="actions">
+                {% if ai %}
+                  <form method="post" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="suggest">
+                    <input type="hidden" name="items" value="{{ group.item_ids }}">
+                    <button type="submit"{% if not fix %} class="accent"{% endif %}>{% if fix %}Suggest again{% else %}Suggest a fix{% endif %}</button>
+                  </form>
+                {% endif %}
+                {% if fix and fix.verdict == "fixable" %}
+                  <form method="post" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="relist">
+                    <input type="hidden" name="items" value="{{ group.item_ids }}">
+                    <button type="submit" class="accent">Fix and relist{% if group.listings|length > 1 %} ({{ group.listings|length }}){% endif %}</button>
+                  </form>
+                {% endif %}
+              </div>
+              {% if fix and fix.verdict == "fixable" %}<p class="muted">Makes a corrected draft per listing to review; nothing is posted until you post it. Relisting the same thing unchanged can get the account sanctioned.</p>{% endif %}
+            {% endif %}
+          {% endwith %}
+        </section>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}

@@ -13,7 +13,7 @@
   {% include "meli/_tabs.html" %}
   {% if not draft.fast %}<p class="crumb"><a href="{{ draft.listed_url }}">← {{ draft.listed.title }}</a></p>{% endif %}
   <div class="page-head">
-    <h1>{% if draft.regular %}{{ draft.listed.title }}{% else %}{{ draft.catalog_name|default:draft.catalog_product_id }}{% endif %}</h1>
+    <h1>{% if draft.regular %}{{ draft.title|default:draft.listed.title }}{% else %}{{ draft.catalog_name|default:draft.catalog_product_id }}{% endif %}</h1>
     {% if draft.listed.sku %}<span class="sku sku-lg">{{ draft.listed.sku }}</span>{% endif %}
   </div>
   <section class="card">
@@ -21,6 +21,9 @@
       <p class="muted">Fast listing: not linked to a Vimple product, so stock isn't tracked until you link one{% if scraped %} on its scraped listing{% endif %}. · Draft #{{ draft.pk }}</p>
     {% else %}
       <p class="muted">{% if draft.regular %}{% if draft.combo_id %}Combo listing of{% else %}Regular listing of{% endif %} <a href="{{ draft.listed_url }}">{{ draft.listed.sku }}</a>{% else %}<a href="{{ draft.catalog_url }}" target="_blank" rel="noopener">{{ draft.catalog_product_id }}</a>{% endif %} · <span id="draft-available">{{ available }}</span> {% if draft.combo_id %}can be made from the Depósito{% else %}in stock in the Depósito{% endif %} · Draft #{{ draft.pk }}</p>
+    {% endif %}
+    {% if draft.source_item_id %}
+      <p class="muted">Copied from <a href="https://articulo.mercadolibre.com.ar/{{ draft.source_item_id|slice:':3' }}-{{ draft.source_item_id|slice:'3:' }}" target="_blank" rel="noopener">{{ draft.source_item_id }}</a>. Posting makes a new item; the original stays as it is.</p>
     {% endif %}
     {% if scraped %}
       <p class="muted competitor-line">Competitor: {% if scraped.url %}<a href="{{ scraped.url }}" target="_blank" rel="noopener">{{ scraped.title|default:scraped.external_id }}</a>{% else %}{{ scraped.title|default:scraped.external_id }}{% endif %}{% if scraped.seller %} · {{ scraped.seller }}{% endif %}{% if scraped.price is not None %} · ARS {{ scraped.price }}{% endif %}</p>
@@ -62,6 +65,7 @@
             {% include "_field.html" with field=form.pictures_extra wide=True %}
           </fieldset>
         {% endif %}
+        {% if form.title and not draft.fast %}{% include "_field.html" with field=form.title wide=True %}{% endif %}
         {% if draft.fast %}
           {% include "_field.html" with field=form.title wide=True %}
           <fieldset class="form-grid wide" id="package">

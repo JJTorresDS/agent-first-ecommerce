@@ -1125,7 +1125,7 @@ def _picture_kwargs(draft, scraped):
     current pictures first, then the product's, then the scraped gallery. {} for any other draft."""
     from .drafts import pictures_of
 
-    if not draft.regular() or not (draft.fast() or scraped):
+    if not draft.regular() or not (draft.fast() or scraped or draft.source_item_id):
         return {}
     product = [] if draft.fast() else [url for url in pictures_of(draft.listed()) if url]
     gallery = scraped.gallery() if scraped else []
@@ -1134,7 +1134,8 @@ def _picture_kwargs(draft, scraped):
     for url in [*current, *product, *gallery]:
         if url and url not in seen:
             seen.add(url)
-            options.append((url, "Product" if url in product else "Scraped" if url in gallery else "Added"))
+            source = "Product" if url in product else "Scraped" if url in gallery else "Copied" if url in (draft.pictures or []) and draft.source_item_id else "Added"
+            options.append((url, source))
     return {"picture_options": options, "product_pictures": product}
 
 

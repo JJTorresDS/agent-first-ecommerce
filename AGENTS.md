@@ -207,7 +207,15 @@ Organization is the tenant. Its UUID does not change. The name can.
 - Any img[data-zoom] opens large on click (base.html, the dialog is made on first use); pictures in one [data-zoom-group] page with Previous/Next. In the draft's picture picker the click shows the picture and the checkbox ticks it.
 - The copy (catalog.suggest.fill_from_scraped) sends Mistral the scraped title and every characteristic, the product's own data and every empty field of the category with its allowed_values; it fills them by meaning, the product's data winning. Only values on Mercado Libre's list, or number_unit with a unit, are kept; never brand, model, GTIN, SKU or package. The other seller's pictures and price are never used.
 
-## Access and impersonation
+## Flagged listings and Copy listing
+
+- An item Mercado Libre moderates has status under_review and a sub_status (forbidden: taken down for good; warning, waiting_for_patch, held, pending_documentation). Why comes from GET /moderations/infractions/<seller>?related_item_id=<item>, read in the worker (drafts queue, action moderations, meli/moderation.py) with the item's description into meli.MeliModeration, one per organization and item_id. store_items queues it after commit for items that just turned under_review; the Flagged tab queues items it has no row for, and Refresh reasons reads them all again.
+- Flagged tab (/catalog/meli/flagged/, meli/flagged_views.py): this organization's under_review items grouped by family_name (variations made as separate items), with Mercado Libre's reason and remedy. The bell and the sidebar count them (meli.alerts.flagged_listings, one query).
+- Suggest a fix (owners and admins, AI key set) sends Mistral the family's titles, characteristics, description and infractions (catalog.suggest.fix_flagged; never tokens or costs). It answers a verdict (fixable or not_allowed), the likely reason, a title per item, one description and characteristic changes; ids not in the listings and SKU, package and condition are dropped. Stored in MeliModeration.ai_fix with its items.
+- Fix and relist makes one corrected draft per item (copy_draft with the proposal); not_allowed relists nothing. Nothing is posted until the user posts the draft. A forbidden item can't be reactivated: the original stays as it is.
+- Copy listing (a Listings row's Copy, or Copy as it is on the Flagged tab; meli/listing_copy.py) builds a draft from the synced payload, no Mercado Libre call on the page: a product's or combo's draft when the listing is linked (SKU kept; brand, model and GTIN from the product), else a fast draft with the package from SELLER_PACKAGE_*. Title (family_name first), pictures (the seller's own picture ids, nothing uploaded), price, category and attributes, never SKU, condition, taxes or package as attributes. ListingDraft.source_item_id names the item; a copied regular draft keeps its own title (draft.title wins over the product's in build_item). The description is read in the worker (action copy_description, or MeliModeration's), then the draft is checked.
+
+
 
 - Only a superuser can view Vimple as another user, never as a superuser, themselves or an inactive user. A GET shows a confirmation; only a POST switches. The session keeps the superuser id and where to return (Access page or Django admin), written after login(), which empties the session.
 
