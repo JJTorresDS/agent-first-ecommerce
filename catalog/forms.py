@@ -111,7 +111,7 @@ class ProductModelForm(TenantForm):
     class Meta:
         model = ProductModel
         # The order people think in: the name first, the code (suggested from it) last.
-        fields = ["name", "category", "brand", "description", "condition", "code"]
+        fields = ["name", "category", "brand", "family_name", "meli_category_id", "description", "condition", "code"]
         widgets = {"description": forms.Textarea(attrs={"rows": 4}), "name": forms.TextInput(attrs={"autofocus": True})}
         help_texts = {
             "code": "Suggested from the name; change it if you like. Unique within the brand, and it can't change once a variant uses it.",
@@ -122,11 +122,23 @@ class ProductModelForm(TenantForm):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.filter(organization=organization).select_related("root")
         self.fields["brand"].queryset = Brand.objects.filter(organization=organization)
+        _category_field(self.fields["meli_category_id"])
+        self.fields["meli_category_id"].help_text = (
+            "Pick one of Mercado Libre's suggestions for the name; only the code (MLA…) is saved. "
+            "Every variant lists in it unless the variant sets its own."
+        )
         self.locked = bool(self.instance.pk and self.instance.products.exists())
         if self.locked:
             # Variants already carry these codes in their SKUs.
             for name in ("category", "brand", "code"):
                 self.fields[name].disabled = True
+
+    def clean_meli_category_id(self):
+        return clean_category_id(self.cleaned_data.get("meli_category_id"))
+
+    def clean_family_name(self):
+        # Kept as typed (Mercado Libre matches it exactly), only outer blank lines trimmed.
+        return (self.cleaned_data.get("family_name") or "").strip("\n\r\t")
 
 
 class VariantForm(TenantForm):

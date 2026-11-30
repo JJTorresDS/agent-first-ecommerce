@@ -1,0 +1,13 @@
+{% comment %}As one listing's product rows: ticked ones first (they stay ticked while searching), then the search's.{% endcomment %}
+{% if ticked or rows %}
+  <div class="table-scroll">
+    <table class="list group-pick">
+      <tbody>
+        {% for product in ticked %}{% include "meli/_group_pick_row.html" with checked=True %}{% endfor %}
+        {% for product in rows %}{% include "meli/_group_pick_row.html" with checked=False %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="muted">{% if query %}No product matches “{{ query }}”.{% else %}No products yet.{% endif %}</p>
+{% endif %}

@@ -649,6 +649,10 @@ class ListingDraft(ListingSettings):
     family_name = models.CharField(
         max_length=255, blank=True, help_text="Add variation: the family's name, sent exactly as the family has it."
     )
+    group = models.ForeignKey(
+        "ListingGroup", on_delete=models.SET_NULL, null=True, blank=True, related_name="drafts",
+        help_text="Posted with other products as one listing.",
+    )
     published_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -716,6 +720,7 @@ class FastListed:
     description = ""
     list_price = None
     meli_category_id = ""
+    listing_category_id = ""
     pk = None
 
     def __init__(self, draft):
@@ -1113,3 +1118,57 @@ class MeliModeration(models.Model):
 
     def busy(self):
         return self.state == self.State.QUEUED and self.updated_at > timezone.now() - timedelta(minutes=10)
+
+
+class ListingGroup(models.Model):
+    """Several products posted as one Mercado Libre listing: one item each, the same family_name and category.
+
+    From a model's variants (product_model, the happy path) or any products picked together (the hack path:
+    different models or brands, one brand for all). family_id is Mercado Libre's, from the first posted item.
+    """
+
+    organization = models.ForeignKey(
+        "accounts.Organization",
+        on_delete=models.CASCADE,
+        related_name="listing_groups",
+    )
+    family_name = models.CharField(max_length=255, blank=True, help_text="Sent exactly as typed on every item.")
+    category_id = models.CharField(max_length=32, blank=True)
+    variation_attribute = models.CharField(max_length=60, default="COLOR")
+    variation_name = models.CharField(max_length=100, default="Color")
+    brand_override = models.CharField(max_length=120, blank=True, help_text="One BRAND for every item; empty: each product's.")
+    product_model = models.ForeignKey(
+        "catalog.ProductModel", on_delete=models.SET_NULL, null=True, blank=True, related_name="listing_groups"
+    )
+    family_id = models.CharField(max_length=32, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "meli_listing_group"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.family_name or f"Group {self.pk}"
+
+    def posted(self):
+        """Once an item is out, the name and category stay: changing them would split the listing."""
+        return bool(self.family_id) or self.drafts.filter(status__in=ListingDraft.LOCKED).exists()
+
+
+class ListingGroupItem(models.Model):
+    """One product in a group and the value buyers pick it by (the variation attribute's value)."""
+
+    group = models.ForeignKey(ListingGroup, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey("catalog.MasterProduct", on_delete=models.CASCADE, related_name="+")
+    value = models.CharField(max_length=255, blank=True)
+    draft = models.ForeignKey(ListingDraft, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        db_table = "meli_listing_group_item"
+        ordering = ["position", "pk"]
+        constraints = [models.UniqueConstraint(fields=["group", "product"], name="uniq_meli_group_product")]

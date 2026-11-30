@@ -29,6 +29,12 @@ def _scope(request):
     return membership.organization, can_edit_products(membership)
 
 
+def _link_choices(organization):
+    from .link_views import link_choices
+
+    return link_choices(organization)
+
+
 def _characteristics(listing):
     """[{id, name, value}] from the synced payload: what the AI reads (names and values as words)."""
     rows = []
@@ -110,6 +116,9 @@ def meli_flagged(request):
         "can_edit": can_edit,
         "ai": ai_enabled() and can_edit,
         "reading": any(group["reading"] for group in groups),
+        "link_choices": _link_choices(organization) if can_edit and any(
+            not listing.product_id and not listing.combo_id for group in groups for listing in group["listings"]
+        ) else [],
         "active_tab": "flagged",
     })
 
@@ -186,6 +195,8 @@ def _relist(request, organization, family, back):
     drafts = [
         copy_draft(organization, listing, request.user, changes={
             "title": (fix.get("titles") or {}).get(listing.item_id, ""),
+            # One new listing for the whole family, under the AI's name (when it gave one).
+            "family_name": fix.get("family_name", "") if len(family) > 1 else "",
             "description": fix.get("description", ""),
             "attributes": fix.get("attributes") or {},
         })

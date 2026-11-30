@@ -121,3 +121,76 @@ class VariationTests(TestCase):
 
     def test_the_listings_row_offers_add_variation(self, check):
         self.assertContains(self.client.get("/catalog/meli/"), self.url())
+
+
+SCHEMA_PLAIN = [
+    {"id": "COLOR", "name": "Color", "type": "string", "values": [], "value_ids": []},
+    {"id": "MAIN_COLOR", "name": "Color principal", "type": "string", "values": [], "value_ids": []},
+    {"id": "MATERIAL", "name": "Material", "type": "string", "values": [], "value_ids": []},
+]
+
+
+@patch("meli.drafts.check")
+class VariationBoxTests(TestCase):
+    """Draft 35's shape: a fast copy of an item in a family of three, Color among the recommended fields."""
+
+    def setUp(self):
+        self.organization = shared_seller("Molihaus", user_id=SELLER)
+        SellerProfile.objects.create(organization=self.organization, payload={"tags": ["user_product_seller"]})
+        self.client.force_login(member(self.organization))
+        patcher = patch("meli.client.urlopen", side_effect=FakeModeration())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        store_items(self.organization, {body["id"]: body for body in (
+            family_item("MLA1", "Multicolor"), family_item("MLA2", "Azul"), family_item("MLA3", "Rosa"),
+        )})
+
+    def copy(self, item_id="MLA3"):
+        self.client.post(f"/catalog/meli/listings/{MeliListing.objects.get(item_id=item_id).pk}/copy/")
+        draft = ListingDraft.objects.latest("pk")
+        draft.category_schema = SCHEMA_PLAIN
+        draft.save()
+        return draft
+
+    def test_a_copy_stays_in_its_listing_and_color_comes_first_with_the_family(self, check):
+        draft = self.copy()
+        self.assertEqual((draft.family_id, draft.family_name), (str(FAMILY), NAME))
+        page = self.client.get(f"/catalog/meli/new/{draft.pk}/")
+        body = page.content.decode()
+        self.assertContains(page, "Makes the variation")
+        self.assertContains(page, "Keep in the same listing (Mascarilla Gel Frío Antifaz Para Ojeras )")
+        box = body[body.index("data-variation-box"):body.index("Required by Mercado Libre")]
+        self.assertIn('id="ga-COLOR"', box)
+        self.assertNotIn('id="ga-MATERIAL"', box)
+        self.assertIn("<figcaption>Multicolor</figcaption>", box)
+        self.assertIn("<figcaption>Azul</figcaption>", box)
+        self.assertEqual(body.count('id="ga-COLOR"'), 1)
+
+    def test_the_copy_of_a_selling_item_must_change_its_color_or_leave_the_listing(self, check):
+        from .draft_views import _keep_family
+
+        draft = self.copy()
+        draft.attributes = {**draft.attributes, "COLOR": "Rosa"}
+        body = build_item(draft, defaults_for(self.organization), user_products=True)
+        self.assertIn("(or untick Keep in the same listing)", variation_problem(draft, body, True))
+        _keep_family(self.organization, draft, False)
+        self.assertEqual((draft.family_id, draft.family_name), ("", ""))
+        _keep_family(self.organization, draft, True)
+        self.assertEqual(draft.family_name, NAME)
+
+    def test_a_taken_down_item_can_be_replaced_by_its_copy(self, check):
+        store_items(self.organization, {"MLA3": {**family_item("MLA3", "Rosa"), "status": "under_review"}})
+        draft = self.copy()
+        draft.attributes = {**draft.attributes, "COLOR": "Rosa"}
+        body = build_item(draft, defaults_for(self.organization), user_products=True)
+        self.assertEqual(variation_problem(draft, body, True), "")
+
+    def test_a_draft_without_a_family_still_puts_color_first_without_the_strip(self, check):
+        draft = self.copy()
+        draft.family_id = draft.family_name = ""
+        draft.source_item_id = ""
+        draft.save()
+        page = self.client.get(f"/catalog/meli/new/{draft.pk}/")
+        self.assertContains(page, "Makes the variation")
+        self.assertNotContains(page, "wide family-strip")
+        self.assertNotContains(page, "Keep in the same listing")

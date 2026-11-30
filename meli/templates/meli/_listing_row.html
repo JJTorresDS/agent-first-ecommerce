@@ -37,6 +37,10 @@
     {% if row.product %}<a href="{% url 'catalog_product' row.product_id %}" title="Linked to the catalog"><span class="sku">{{ row.product.sku }}</span></a>
     {% elif row.seller_sku %}<span class="mono">{{ row.seller_sku }}</span><br><span class="pill">Not in catalog</span>
     {% else %}<span class="muted">No SKU</span>{% endif %}
+    {% if can_edit and not row.product_id and not row.combo_id and row.status != "closed" %}
+      {% url 'meli_listing_link' row.pk as link_action %}
+      {% include "meli/_link_form.html" with action=link_action next=back anchor="link-"|add:row.item_id %}
+    {% endif %}
   </td>
   <td>
     <span class="pill {% if row.status == 'active' %}active{% elif row.status == 'closed' %}archived{% endif %}">{{ row.status|default:"—" }}</span>

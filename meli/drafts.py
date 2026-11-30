@@ -735,7 +735,7 @@ def _check_one(draft, token, defaults, stock, site, user_products=False):
         # guess must not stay. The draft's own stays only when nothing in the domain is found.
         draft.category_id = _category_for(token, site, product) or draft.category_id
     elif not draft.category_id:
-        draft.category_id = draft.listed().meli_category_id or _category_for(
+        draft.category_id = draft.listed().listing_category_id or _category_for(
             token, site, {"name": draft.listed().title}
         )
     if draft.category_id:
@@ -783,7 +783,7 @@ def _check_one(draft, token, defaults, stock, site, user_products=False):
     if wrong:
         _set(draft, ListingDraft.Status.NEEDS_FIX, invalid_message(wrong))
         return
-    if draft.family_id:
+    if draft.family_id or draft.group_id:
         from .variations import variation_problem
 
         problem = variation_problem(draft, body, user_products)
@@ -953,9 +953,25 @@ def publish(organization, draft_ids):
             refresh_listing(organization, draft.item_id)
         except Exception as error:
             logger.warning("Listing %s was posted but not read back: %s", draft.item_id, describe_failure(error))
+        if draft.group_id:
+            _join_group(organization, draft, item)
         if notes:
             draft.error = " ".join(notes)[:500]
             draft.save(update_fields=["error", "updated_at"])
+
+
+def _join_group(organization, draft, item):
+    """The first posted item of a group gives Mercado Libre's family_id to the group and its other drafts."""
+    from .models import ListingGroup, MeliListing
+
+    family = str(item.get("family_id") or "")
+    if not family:
+        row = MeliListing.objects.filter(organization=organization, item_id=draft.item_id).only("payload").first()
+        family = str(((row.payload or {}).get("family_id") if row else "") or "")
+    if not family:
+        return
+    ListingGroup.objects.filter(organization=organization, pk=draft.group_id, family_id="").update(family_id=family[:32])
+    ListingDraft.objects.filter(organization=organization, group_id=draft.group_id, family_id="").update(family_id=family[:32])
 
 
 def _reason(error):

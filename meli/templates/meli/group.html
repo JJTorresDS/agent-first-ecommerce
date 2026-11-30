@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block title %}One listing{% endblock %}
+
+{% block content %}
+  {% include "meli/_tabs.html" %}
+  <p class="crumb"><a href="{% url 'meli_drafts' %}?start=group">← As one listing</a></p>
+  <div class="page-head">
+    <h1>{{ group.family_name|default:"New listing" }}</h1>
+  </div>
+  <p class="page-lead">These products go out as one Mercado Libre listing: buyers pick each one by its {{ group.variation_name|lower }}.</p>
+
+  {% if not user_products %}
+    <p class="warn-note">This Mercado Libre account doesn't use user products, so the items can't be grouped into one listing.</p>
+  {% endif %}
+
+  <form method="post" class="form-grid" id="group-form" data-unapplied{% if busy %} hx-get="{% url 'meli_group' group.pk %}" hx-trigger="every 3s" hx-select="#group-items" hx-target="#group-items" hx-swap="outerHTML"{% endif %}>
+    {% csrf_token %}
+    <section class="card wide">
+      <div class="form-grid">
+        <div class="field wide">
+          <label for="id_family_name">Listing name (family name)</label>
+          <input type="text" name="family_name" id="id_family_name" value="{{ group.family_name }}" data-original="{{ group.family_name }}" maxlength="255"{% if posted %} disabled{% endif %} placeholder="Planta Artificial Chica Con Maceta">
+          <p class="help">{% if posted %}Posted: it stays, or the next items would land in another listing.{% else %}Every item sends exactly this, so Mercado Libre shows them together. Mercado Libre adds each one's {{ group.variation_name|lower }} to its title.{% endif %}</p>
+        </div>
+        <div class="field">
+          <label for="id_category_id">Mercado Libre category</label>
+          <input type="text" name="category_id" id="id_category_id" value="{{ group.category_id }}" data-original="{{ group.category_id }}" list="category-suggestions" autocomplete="off" placeholder="MLA378397"{% if posted %} disabled{% endif %}>
+          <p class="help" id="category-current">{{ group.category_id }}</p>
+        </div>
+        {% if not posted %}
+          <div class="category-loader" hx-get="{% url 'meli_categories' %}" hx-trigger="load, input changed delay:600ms from:#id_family_name, change from:#id_category_id" hx-include="#id_family_name, #id_category_id" hx-target="this" hx-swap="innerHTML"></div>
+        {% endif %}
+        <div class="field" id="variation-field"{% if not posted %} hx-get="{% url 'meli_variation_options' %}" hx-trigger="load, change from:#id_category_id" hx-include="#id_category_id, #id_variation_name" hx-vals='{"variation_attribute": "{{ group.variation_attribute }}"}' hx-target="this" hx-swap="innerHTML"{% endif %}>
+          <label>What buyers pick by</label>
+          <p><strong>{{ group.variation_name }}</strong></p>
+        </div>
+        <input type="hidden" name="variation_name" id="id_variation_name" value="{{ group.variation_name }}">
+        {% if mixed or group.brand_override %}
+          <div class="field wide">
+            <label for="id_brand_override">One brand for all</label>
+            <div class="inline-field">
+              <input type="text" name="brand_override" id="id_brand_override" value="{{ group.brand_override }}" data-original="{{ group.brand_override }}" maxlength="120" placeholder="{{ nickname|default:'Your brand' }}">
+              <button type="button" class="link-button" onclick="var b = document.getElementById('id_brand_override'); b.value = '{{ generic }}'; b.dispatchEvent(new Event('input', {bubbles: true}));">Generic</button>
+              {% if nickname %}<button type="button" class="link-button" onclick="var b = document.getElementById('id_brand_override'); b.value = '{{ nickname|escapejs }}'; b.dispatchEvent(new Event('input', {bubbles: true}));">{{ nickname }}</button>{% endif %}
+            </div>
+            <p class="help">These products have different models or brands. Every item goes out with this brand (Generic is Mercado Libre's own). Empty: each product's brand, which may split them into separate listings. Mercado Libre asks variations to be the same product, so a mixed listing can be moderated; Flagged shows it if it happens.</p>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card wide" id="group-items">
+      <h2>Products ({{ items|length }})</h2>
+      <div class="family-strip" data-zoom-group aria-label="How buyers see the choices">
+        {% for item in items %}
+          <figure class="{% if item.repeated %}is-taken{% endif %}">
+            {% if item.picture %}<img src="{{ item.picture }}" alt="" loading="lazy" data-zoom>{% else %}<span class="thumb"></span>{% endif %}
+            <figcaption data-caption-for="value-{{ item.pk }}">{{ item.value|default:"—" }}</figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+      <div class="table-scroll">
+        <table class="list group-items">
+          <thead><tr><th>Product</th><th>{{ group.variation_name }}</th><th>Title on Mercado Libre</th><th>Draft</th><th></th></tr></thead>
+          <tbody>
+            {% for item in items %}
+              <tr>
+                <td>{{ item.product.title }}<br><span class="sku">{{ item.product.sku }}</span>{% if mixed %} <span class="muted">{{ item.product.product_model.brand.name }}</span>{% endif %}</td>
+                <td>
+                  <input type="text" name="value-{{ item.pk }}" id="value-{{ item.pk }}" value="{{ item.value }}" data-original="{{ item.value }}" maxlength="255" aria-label="{{ group.variation_name }} for {{ item.product.sku }}"{% if item.repeated %} aria-invalid="true"{% endif %}{% if item.draft.locked %} disabled{% endif %} hx-preserve>
+                  {% if item.repeated %}<span class="error">Repeated: each needs its own.</span>{% endif %}
+                </td>
+                <td class="muted" data-title-for="value-{{ item.pk }}">{{ item.title_preview }}</td>
+                <td>
+                  {% if item.draft %}
+                    <a href="{% url 'meli_draft' item.draft.pk %}">#{{ item.draft.pk }}</a> <span class="pill{% if item.draft.status == 'ready' or item.draft.status == 'published' %} active{% endif %}">{{ item.draft.get_status_display }}</span>
+                    {% if item.state == "joined" %}<br><span class="muted">In the listing</span>{% elif item.state == "apart" %}<br><span class="error">Listed on its own</span>{% elif item.state == "waiting" %}<br><span class="muted">Waiting for Mercado Libre</span>{% endif %}
+                    {% if item.draft.error and item.draft.status != "published" %}<br><span class="error">{{ item.draft.error|truncatechars:140 }}</span>{% endif %}
+                  {% else %}<span class="muted">Not yet</span>{% endif %}
+                </td>
+                <td>{% if not item.draft.locked %}<label class="check-label"><input type="checkbox" name="remove" value="{{ item.pk }}"> Remove</label>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted"><a href="{% url 'meli_drafts' %}?start=group&amp;group={{ group.pk }}">Add products</a> by ticking them on As one listing, with this group open.</p>
+    </section>
+
+    <div class="actions wide">
+      <button type="submit" name="action" value="save" data-apply hidden>Apply changes</button>
+      <button type="submit" name="action" value="drafts"{% if ready == items|length and items %}{% else %} class="accent"{% endif %}>Create drafts and check them</button>
+      {% if ready %}
+        <label class="check-label"><input type="checkbox" name="pause_after"> Post paused, to review first</label>
+        <button type="submit" name="action" value="post" class="accent">Post group ({{ ready }} ready)</button>
+      {% endif %}
+      {% if permalink %}<button type="button" onclick="navigator.clipboard.writeText('{{ permalink|escapejs }}'); this.textContent = 'Link copied';">Copy link</button> <a href="{{ permalink }}" target="_blank" rel="noopener">Open the listing</a>{% endif %}
+      {% if not posted %}<button type="submit" name="action" value="delete" class="link-button danger-link" formnovalidate onclick="return confirm('Delete this group? Its drafts stay in Drafts in progress.')">Delete group</button>{% endif %}
+    </div>
+  </form>
+  <script>
+    // Live captions and titles as values are typed.
+    document.addEventListener("input", function (event) {
+      var input = event.target;
+      if (!input.id || input.id.indexOf("value-") !== 0 && input.id !== "id_family_name") return;
+      var family = document.getElementById("id_family_name");
+      var name = family ? family.value.trim() : "";
+      document.querySelectorAll("[data-caption-for]").forEach(function (caption) {
+        var box = document.getElementById(caption.dataset.captionFor);
+        if (box) caption.textContent = box.value.trim() || "—";
+      });
+      document.querySelectorAll("[data-title-for]").forEach(function (cell) {
+        var box = document.getElementById(cell.dataset.titleFor);
+        if (box) cell.textContent = (name + " " + box.value.trim()).trim();
+      });
+    });
+  </script>
+{% endblock %}

@@ -18,8 +18,19 @@
   </div>
   <section class="card">
     {% if draft.fast %}
-      <p class="muted">Fast listing: not linked to a Vimple product, so stock isn't tracked until you link one{% if scraped %} on its scraped listing{% endif %}. · Draft #{{ draft.pk }}</p>
+      <p class="muted">Fast listing: not linked to a Vimple product, so stock isn't tracked until you link one. · Draft #{{ draft.pk }}</p>
+      {% if can_edit %}
+        {% url 'meli_draft_link' draft.pk as link_action %}
+        {% include "meli/_link_form.html" with action=link_action label="Link a Vimple product" anchor="link-product" package=True %}
+        {% include "meli/_link_choices.html" %}
+      {% endif %}
     {% else %}
+      {% if can_edit and draft.kind == "product" and not draft.template %}
+        <form method="post" action="{% url 'meli_draft_link' draft.pk %}" class="inline unlink-form">
+          {% csrf_token %}<input type="hidden" name="action" value="unlink">
+          <button type="submit" class="link-button" title="Post it without the product: its own title, pictures and package, no stock tracking">Unlink product</button>
+        </form>
+      {% endif %}
       <p class="muted">{% if draft.regular %}{% if draft.combo_id %}Combo listing of{% else %}Regular listing of{% endif %} <a href="{{ draft.listed_url }}">{{ draft.listed.sku }}</a>{% else %}<a href="{{ draft.catalog_url }}" target="_blank" rel="noopener">{{ draft.catalog_product_id }}</a>{% endif %} · <span id="draft-available">{{ available }}</span> {% if draft.combo_id %}can be made from the Depósito{% else %}in stock in the Depósito{% endif %} · Draft #{{ draft.pk }}</p>
     {% endif %}
     {% if draft.family_id %}
@@ -51,6 +62,13 @@
     <form method="post" class="form-grid" id="draft-form">
       {% csrf_token %}
       <fieldset class="form-grid wide"{% if not can_edit %} disabled{% endif %}>
+        {% if source_family %}
+          <div class="field check-field wide">
+            <input type="hidden" name="keep_family_present" value="1">
+            <label class="check-label"><input type="checkbox" name="keep_family"{% if draft.family_id %} checked{% endif %}> Keep in the same listing ({{ source_family }})</label>
+            <p class="help">Ticked, it's another variation of that listing on Mercado Libre. Unticked, it's posted as a listing of its own, with its own title.</p>
+          </div>
+        {% endif %}
         {% include "_field.html" with field=form.price %}
         {% include "_field.html" with field=form.quantity %}
         {% if picture_options %}

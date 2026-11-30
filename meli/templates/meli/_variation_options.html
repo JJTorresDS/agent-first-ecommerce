@@ -1,0 +1,5 @@
+<label for="id_variation_attribute">What buyers pick by</label>
+<select name="variation_attribute" id="id_variation_attribute" onchange="var o = this.options[this.selectedIndex]; document.getElementById('id_variation_name').value = o.dataset.name;">
+  {% for id, name, variation in options %}<option value="{{ id }}" data-name="{{ name }}"{% if id == current %} selected{% endif %}>{{ name }}{% if variation %} · Mercado Libre's variation field{% endif %}</option>{% endfor %}
+</select>
+<p class="help">The field whose value tells the products apart in the listing. The plants use Color for the plant's name.</p>

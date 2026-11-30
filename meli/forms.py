@@ -147,7 +147,7 @@ class DraftForm(forms.ModelForm):
                 dropped = ("title", *dropped)
             for name in dropped:
                 del self.fields[name]
-        if self.instance.family_id:
+        if self.instance.family_id or self.instance.group_id:
             # A variation keeps its listing's name and category, or Mercado Libre lists it on its own.
             self.fields["category_id"].disabled = True
             self.fields["category_id"].help_text = "The listing's category: a variation can't change it."

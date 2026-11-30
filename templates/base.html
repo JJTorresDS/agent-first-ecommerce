@@ -605,6 +605,20 @@
     .claim-deadline { white-space: nowrap; }
     .claim-deadline strong, .claim-deadline span { display: block; }
     .claims-table p { margin: 0.15rem 0 0; }
+    .link-product { display: inline-block; }
+    .link-product[open] { display: block; margin-top: 0.3rem; }
+    .link-product-form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.3rem; }
+    .link-product-form input[type=text] { min-width: 12rem; flex: 1 1 12rem; }
+    .variation-box { border-left: 3px solid var(--neon); padding-left: 0.9rem; margin-bottom: 1rem; }
+    .variation-box.is-taken { border-left-color: var(--danger); }
+    .variation-chip { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--neon); color: var(--ink); font-size: 0.75rem; font-weight: 600; }
+    .family-strip { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; }
+    .family-strip figure { margin: 0; width: 4.5rem; flex: 0 0 auto; text-align: center; }
+    .family-strip img, .family-strip .thumb { width: 4.5rem; height: 4.5rem; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; display: block; }
+    .family-strip figcaption { font-size: 0.72rem; margin-top: 0.2rem; overflow-wrap: anywhere; }
+    .family-strip figure.is-self img, .family-strip figure.is-self .thumb { border: 2px solid var(--neon); }
+    .family-strip figure.is-self figcaption { font-weight: 600; }
+    .family-strip figure.is-gone { opacity: 0.45; }
     .variation-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
     .variation-members li { display: flex; gap: 0.75rem; align-items: center; }
     .variation-members p { margin: 0; overflow-wrap: anywhere; }

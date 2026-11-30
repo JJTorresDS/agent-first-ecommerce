@@ -1,0 +1,6 @@
+<tr>
+  <td><input type="checkbox" name="product" value="{{ product.pk }}" form="group-pick-form" aria-label="Pick {{ product.title }}"{% if checked %} checked{% endif %}></td>
+  <td class="thumb-cell">{% if product.image_url %}<img class="thumb" src="{{ product.image_url }}" alt="" loading="lazy">{% else %}<span class="thumb"></span>{% endif %}</td>
+  <td>{{ product.title }}<br><span class="sku">{{ product.sku }}</span></td>
+  <td class="muted">{{ product.product_model.brand.name }}</td>
+</tr>

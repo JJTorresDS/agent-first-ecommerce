@@ -177,6 +177,14 @@ class ProductModel(TenantModel):
     name = models.CharField(max_length=200, help_text="Only 885 Eau de Parfum")
     description = models.TextField(blank=True)
     condition = models.CharField(max_length=16, choices=Condition.choices, default=Condition.NEW)
+    meli_category_id = models.CharField(
+        "Mercado Libre category", max_length=32, blank=True,
+        help_text="Every variant's category on Mercado Libre, unless a variant sets its own.",
+    )
+    family_name = models.CharField(
+        "Name on Mercado Libre", max_length=255, blank=True,
+        help_text="The listing that shows every variant together. Empty: the model's name.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -304,9 +312,16 @@ class MasterProduct(TenantModel):
         blank=True,
         help_text="The catalog product it was imported from (MLA…), to list it in that catalog.",
     )
-    meli_category_id = models.CharField("Mercado Libre category", max_length=32, blank=True)
+    meli_category_id = models.CharField(
+        "Mercado Libre category", max_length=32, blank=True, help_text="Empty: the model's category."
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def listing_category_id(self):
+        """The Mercado Libre category its listings take: its own, else its model's."""
+        return self.meli_category_id or (self.product_model.meli_category_id if self.product_model_id else "")
 
     class Meta:
         db_table = "catalog_master_product"
@@ -479,6 +494,10 @@ class Combo(TenantModel):
     meli_category_id = models.CharField("Mercado Libre category", max_length=32, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def listing_category_id(self):
+        return self.meli_category_id
 
     class Meta:
         db_table = "catalog_combo"

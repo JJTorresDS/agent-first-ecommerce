@@ -4,6 +4,7 @@
 
 {% block content %}
   {% include "meli/_tabs.html" %}
+  {% if link_choices %}{% include "meli/_link_choices.html" %}{% endif %}
   <div class="page-head">
     <h1>Mercado Libre listings</h1>
   </div>

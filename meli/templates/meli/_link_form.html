@@ -1,0 +1,14 @@
+{% comment %}
+  Link product: a SKU box (datalist #link-products, on the page once) posting to action. Needs action, label;
+  optional next, package (offer "Also save the package to the product"), anchor id.
+{% endcomment %}
+<details class="link-product"{% if anchor %} id="{{ anchor }}"{% endif %}>
+  <summary class="link-button">{{ label|default:"Link product" }}</summary>
+  <form method="post" action="{{ action }}" class="link-product-form">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <input type="text" name="sku" aria-label="Product SKU" list="link-products" autocomplete="off" placeholder="Product SKU" required>
+    {% if package %}<label class="check-label"><input type="checkbox" name="save_package" checked> Also save the package to the product, if it has none</label>{% endif %}
+    <button type="submit">Link</button>
+  </form>
+</details>

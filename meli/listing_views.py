@@ -15,6 +15,7 @@ from accounts.access import require_app
 from vimple import deletion
 from accounts.models import AppAccess, can_edit_products, membership_for
 
+from .link_views import link_choices
 from .models import CatalogCompetition, ListingChange, ListingTemplate, MercadoLibreAccount, MeliListing, MeliListingSync
 
 PAGE_SIZE = 50
@@ -208,6 +209,10 @@ def meli_listings(request):
             ("close_selected", "Close", "", True, "status-dialog"),
         ) if can_edit and connected else None,
         "reasons": ListingChange.Reason.choices,
+        # Link product's SKU suggestions, for rows with no product (editors only).
+        "link_choices": link_choices(organization) if can_edit and connected and any(
+            not listing.product_id and not listing.combo_id for listing in listings
+        ) else [],
         "back": request.get_full_path(),
         "has_catalog": connected and MeliListing.objects.filter(
             organization=organization, catalog_listing=True

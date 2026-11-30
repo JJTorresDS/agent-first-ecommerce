@@ -22,6 +22,7 @@
   {% elif can_edit %}
     <nav class="segmented" aria-label="Start from">
       <a class="{% if start == 'product' %}active{% endif %}" href="?start=product"{% if start == 'product' %} aria-current="page"{% endif %}>From a Vimple product</a>
+      <a class="{% if start == 'group' %}active{% endif %}" href="?start=group"{% if start == 'group' %} aria-current="page"{% endif %}>As one listing</a>
       <a class="{% if start == 'template' %}active{% endif %}" href="?start=template"{% if start == 'template' %} aria-current="page"{% endif %}>From a template</a>
       <a class="{% if start == 'link' %}active{% endif %}" href="?start=link"{% if start == 'link' %} aria-current="page"{% endif %}>From a catalog link</a>
       <a class="{% if start == 'scraped' %}active{% endif %}" href="?start=scraped"{% if start == 'scraped' %} aria-current="page"{% endif %}>From a scraped listing</a>
@@ -48,6 +49,28 @@
       {% endif %}
       {% elif start == 'scraped' %}
       {% include "meli/_scraped.html" %}
+      {% elif start == 'group' %}
+      <p class="muted">Several products in one Mercado Libre listing, each a choice buyers pick (a color, a size, a model). One promotion or discount brings visits to all of them, and you share one link.</p>
+      {% if listing_groups %}
+        <p><strong>In progress:</strong> {% for group in listing_groups %}<a href="{% url 'meli_group' group.pk %}">{{ group.family_name|default:"Untitled" }} ({{ group.size }})</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+      {% endif %}
+      {% if group_models %}
+        <form method="post" action="{% url 'meli_group_new' %}" class="inline-form">
+          {% csrf_token %}
+          <label for="group-model">All variants of a model</label>
+          <select name="model" id="group-model">{% for model in group_models %}<option value="{{ model.pk }}">{{ model.name }} · {{ model.brand.name }} ({{ model.variants }})</option>{% endfor %}</select>
+          <button type="submit">List them as one listing</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{% url 'meli_group_new' %}" id="group-pick-form">
+        {% csrf_token %}
+        {% if adding_to %}<input type="hidden" name="group" value="{{ adding_to.pk }}"><p>Adding to <a href="{% url 'meli_group' adding_to.pk %}">{{ adding_to.family_name|default:"the group" }}</a>.</p>{% endif %}
+        <p class="muted">Or tick any products, whatever their model or brand:</p>
+        <input type="search" name="q" class="pick-search" placeholder="Search products" aria-label="Search products"
+               hx-get="{% url 'meli_group_pick' %}" hx-trigger="load, input changed delay:300ms, search" hx-target="#group-pick" hx-include="#group-pick-form">
+        <div id="group-pick" class="pick-results" aria-live="polite"></div>
+        <div class="actions"><button type="submit" class="accent">Continue with the ticked products</button></div>
+      </form>
       {% elif start == 'link' %}
       <p class="muted">Paste the URL of a Mercado Libre catalog page (the one with "Vender uno igual") to compete for that product.</p>
       {% for error in add_form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}

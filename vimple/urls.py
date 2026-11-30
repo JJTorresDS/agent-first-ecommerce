@@ -39,6 +39,9 @@ from meli.category_views import meli_categories
 from meli.claim_views import mercadolibre_claims
 from meli.import_views import catalog_import, catalog_new
 from meli.flagged_views import meli_flagged, meli_listing_copy, meli_listing_variation
+from meli.link_views import meli_draft_link, meli_listing_link
+from meli.group_views import meli_group, meli_group_new, meli_group_pick
+from meli.category_views import meli_variation_options
 from meli.listing_views import meli_listing_history, meli_listing_row, meli_listings
 from meli.views import (
     mercadolibre_callback,
@@ -104,6 +107,12 @@ urlpatterns = [
     path("catalog/meli/flagged/", meli_flagged, name="meli_flagged"),
     path("catalog/meli/listings/<int:pk>/copy/", meli_listing_copy, name="meli_listing_copy"),
     path("catalog/meli/listings/<int:pk>/variation/", meli_listing_variation, name="meli_listing_variation"),
+    path("catalog/meli/listings/<int:pk>/link/", meli_listing_link, name="meli_listing_link"),
+    path("catalog/meli/new/<int:pk>/link/", meli_draft_link, name="meli_draft_link"),
+    path("catalog/meli/groups/new/", meli_group_new, name="meli_group_new"),
+    path("catalog/meli/groups/pick/", meli_group_pick, name="meli_group_pick"),
+    path("catalog/meli/groups/<int:pk>/", meli_group, name="meli_group"),
+    path("catalog/meli/variation-options/", meli_variation_options, name="meli_variation_options"),
     path("catalog/meli/history/<str:item_id>/", meli_listing_history, name="meli_listing_history"),
     path("catalog/meli/row/<int:pk>/", meli_listing_row, name="meli_listing_row"),
     path("catalog/import/", catalog_import, name="catalog_import"),

@@ -463,11 +463,13 @@ FLAGGED_PROMPT = (
     "itself can't be sold on Mercado Libre (or only with a registration the seller hasn't shown).\n"
     "When fixable, write the corrected listing in Spanish (Argentina): a title per item (max 60 characters, "
     "keeping each item's own variation words such as its color), one description for all of them (plain "
-    "text, no contact details, no links, no medical or therapeutic claims), and the characteristics to change: "
+    "text, no contact details, no links, no medical or therapeutic claims), one family_name shared by all of "
+    "them (the product's name without the variation words, max 60 characters), and the characteristics to change: "
     "only ids that appear in the listings, a new value as text, or null to leave one out. Never change "
     "SELLER_SKU, prices, pictures, package or the category.\n"
     "Return ONLY a JSON object: {\"verdict\": \"fixable\" or \"not_allowed\", \"reason\": \"why it was "
-    "moderated, one or two sentences in English\", \"titles\": {\"<item id>\": \"…\"}, \"description\": \"…\", "
+    "moderated, one or two sentences in English\", \"family_name\": \"…\", \"titles\": {\"<item id>\": \"…\"}, "
+    "\"description\": \"…\", "
     "\"attributes\": {\"<id>\": \"value or null\"}, \"changes\": [{\"field\": \"title, description or the "
     "attribute id\", \"why\": \"one short sentence in English\"}]}."
 )
@@ -507,6 +509,7 @@ def fix_flagged(listings, description, infractions):
         "verdict": verdict,
         "reason": str(answer.get("reason") or "")[:600],
         "titles": titles,
+        "family_name": str(answer.get("family_name") or "").strip()[:60] if verdict == "fixable" else "",
         "description": str(answer.get("description") or "").strip()[:50000] if verdict == "fixable" else "",
         "attributes": attributes if verdict == "fixable" else {},
         "changes": changes,

@@ -28,6 +28,9 @@
         {% include "_field.html" with field=form.name wide=True %}
         {% include "catalog/_code_select.html" with field=form.category kind="category" %}
         {% include "catalog/_code_select.html" with field=form.brand kind="brand" %}
+        {% include "_field.html" with field=form.family_name wide=True %}
+        {% include "_field.html" with field=form.meli_category_id %}
+        <div class="category-loader" hx-get="{% url 'meli_categories' %}" hx-trigger="load, input changed delay:600ms from:#id_name, input changed delay:600ms from:#id_family_name, change from:#id_meli_category_id" hx-include="#id_name, #id_family_name, #id_meli_category_id" hx-target="this" hx-swap="innerHTML"></div>
         {% include "_field.html" with field=form.description wide=True %}
         {% include "_field.html" with field=form.condition %}
         {% include "_field.html" with field=form.code %}
@@ -74,6 +77,14 @@
         </div>
       {% else %}
         <p class="muted">No variants yet. Add the first one below; a single version still gets one, such as UNICO.</p>
+      {% endif %}
+      {% if can_edit and can_open_catalog and variants|length > 1 %}
+        <form method="post" action="{% url 'meli_group_new' %}" class="inline-form group-start">
+          {% csrf_token %}
+          <input type="hidden" name="model" value="{{ model.pk }}">
+          <button type="submit">List all variants as one Mercado Libre listing</button>
+          <span class="muted">Buyers pick a variant in one listing named “{{ model.family_name|default:model.name }}”.</span>
+        </form>
       {% endif %}
 
       {% if can_edit %}

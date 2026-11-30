@@ -110,12 +110,21 @@ def copy_draft(organization, listing, user, changes=None):
         # null: leave it out (the draft's own "Leave out").
         attributes[key] = None if value is None else str(value)[:255]
     payload = listing.payload or {}
+    # A copy of an item in a family stays in that listing (the draft page can take it out); a fixed relist
+    # of a moderated family becomes one new listing under the AI's family name.
+    family_id, family_name = "", ""
+    if changes.get("family_name"):
+        family_name = str(changes["family_name"]).strip()[:255]
+    elif payload.get("family_id") and payload.get("family_name"):
+        family_id, family_name = str(payload["family_id"])[:32], str(payload["family_name"])[:255]
     draft = ListingDraft(
         organization=organization,
         kind=kind,
         product_id=listing.product_id,
         combo_id=listing.combo_id if kind == ListingDraft.Kind.COMBO else None,
         source_item_id=listing.item_id,
+        family_id=family_id,
+        family_name=family_name,
         title=str(changes.get("title") or title).strip()[:255],
         pictures=pictures,
         picture_ids=picture_ids,

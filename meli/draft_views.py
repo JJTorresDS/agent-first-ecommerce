@@ -191,10 +191,14 @@ def meli_drafts(request):
         "ai": ai_enabled(),
         # One way to start at a time: the other forms stay behind their tabs.
         "start": "link" if action == "add" else (
-            request.GET.get("start") if request.GET.get("start") in {"product", "template", "link", "scraped"} else "product"
+            request.GET.get("start") if request.GET.get("start") in {"product", "group", "template", "link", "scraped"} else "product"
         ),
         "active_tab": "meli_new",
     }
+    if context["start"] == "group" and can_edit:
+        from .group_views import group_start_context
+
+        context.update(group_start_context(organization, request.GET.get("group")))
     if context["start"] == "scraped" and can_edit and connected and started:
         from .prospect_views import scraped_context
 
@@ -249,6 +253,8 @@ def meli_draft(request, pk):
                 attributes_error = " ".join(error.messages)
         if form.is_valid() and not attributes_error:
             saved = form.save(commit=False)
+            if regular and draft.source_item_id and request.POST.get("keep_family_present"):
+                _keep_family(organization, saved, bool(request.POST.get("keep_family")))
             if regular:
                 saved.attributes = attributes
                 saved.description_parts = parts
@@ -273,6 +279,8 @@ def meli_draft(request, pk):
             # The scraped listing this draft started from: the competitor shown under the price.
             "scraped": scraped,
             **_family_context(draft),
+            "source_family": _source_family_name(organization, draft),
+            "link_choices": _link_choices(organization) if can_edit and draft.fast() and not draft.locked() else [],
             "picture_options": _picture_rows(draft, pictures),
             "ready_missing": _ready_missing(organization, draft) if can_edit and not draft.locked() else [],
             **(_fix_context(draft) if fix_offered(draft, can_edit and not draft.locked()) else {}),
@@ -287,6 +295,33 @@ def meli_draft(request, pk):
             "active_tab": "meli_new",
         },
     )
+
+
+def _link_choices(organization):
+    from .link_views import link_choices
+
+    return link_choices(organization)
+
+
+def _source_family_name(organization, draft):
+    """The family name of the item a regular draft was copied from, for "Keep in the same listing"; "" otherwise."""
+    if not (draft.source_item_id and draft.regular()) or draft.locked():
+        return ""
+    from .variations import source_family
+
+    return draft.family_name or source_family(organization, draft.source_item_id)[1]
+
+
+def _keep_family(organization, draft, keep):
+    """Keep in the same listing: a copy joins its source item's family, or leaves it to be its own listing."""
+    from .variations import source_family
+
+    if keep and not draft.family_id:
+        draft.family_id, draft.family_name = source_family(organization, draft.source_item_id)
+        if draft.family_name:
+            draft.title = draft.family_name.strip()
+    elif not keep and draft.family_id:
+        draft.family_id, draft.family_name = "", ""
 
 
 def _family_context(draft):
@@ -496,6 +531,7 @@ def _attributes_context(organization, draft, attributes, error, **extra):
     for field in required + recommended:
         if field["id"] in copied:
             field["copied"] = copied[field["id"]]
+    variation = _variation_context(draft, required, recommended)
     ai = enabled()
     return {
         "copy_sources": copy_sources(organization, draft) if ai and not draft.template else [],
@@ -503,14 +539,39 @@ def _attributes_context(organization, draft, attributes, error, **extra):
         "copy_prospect": MeliListingProspect.objects.filter(organization=organization, draft=draft)
         .only("pk", "title", "external_id", "category_id", "category_path").first() if ai and not draft.template else None,
         "attributes": free,
-        "guided_required": required,
-        "guided_recommended": recommended,
+        "guided_required": [field for field in required if not field.get("variation_key")],
+        "guided_recommended": [field for field in recommended if not field.get("variation_key")],
+        **variation,
         "missing": missing,
         "wrong": wrong,
         "generic": listed_as_generic(draft),
         "attributes_error": error,
         "ai": ai,
         **extra,
+    }
+
+
+def _variation_context(draft, required, recommended):
+    """The fields that make a variation, shown first in their own box, and the family strip under them."""
+    from .drafts import picture_urls
+    from .variations import draft_variation, sibling_strip, strip_of
+
+    if not draft.category_schema:
+        return {}
+    keys, members = draft_variation(draft)
+    by_id = {field["id"]: field for field in required + recommended}
+    fields = [by_id[key] for key in keys if key in by_id]
+    for field in fields:
+        field["variation_key"] = True
+    if not fields:
+        return {}
+    pictures = picture_urls(draft) if draft.regular() else []
+    return {
+        "guided_variation": fields,
+        "family_strip": strip_of(members, [field["id"] for field in fields])
+        + sibling_strip(draft, [field["id"] for field in fields]),
+        "variation_family_name": draft.family_name.strip(),
+        "variation_picture": pictures[0] if pictures else "",
     }
 
 
@@ -540,9 +601,9 @@ CONNECT_FIRST = "Connect Mercado Libre to list it."
 def _actions_context(organization, listed, can_edit, **objects):
     reason = _listable(organization, listed)
     template = None
-    if not reason and listed.meli_category_id:
+    if not reason and listed.listing_category_id:
         template = ListingTemplate.objects.filter(
-            organization=organization, category_id=listed.meli_category_id, state=ListingTemplate.State.READY
+            organization=organization, category_id=listed.listing_category_id, state=ListingTemplate.State.READY
         ).first()
     from catalog.models import Combo
 
@@ -602,6 +663,7 @@ def meli_listing_pick(request):
     products = (
         MasterProduct.objects.filter(organization=organization)
         .exclude(status=MasterProduct.Status.ARCHIVED)
+        .select_related("product_model")
     )
     combos = Combo.objects.filter(organization=organization).exclude(status=Combo.Status.ARCHIVED).prefetch_related(
         "items"
@@ -612,7 +674,7 @@ def meli_listing_pick(request):
     rows = list(products.order_by("title")[:PICK_LIMIT]) + list(combos.order_by("title")[:PICK_LIMIT])
     if template is not None:
         # The template's own category first: its attributes fit them best.
-        rows.sort(key=lambda row: row.meli_category_id != template.category_id)
+        rows.sort(key=lambda row: row.listing_category_id != template.category_id)
     rows = rows[:PICK_LIMIT]
     stock = stock_by_product(organization)
     connected = MercadoLibreAccount.objects.filter(organization=organization).exists()
@@ -788,7 +850,7 @@ def meli_draft_from_product(request, pk):
 
 
 def product_draft(organization, product, user, template=None, in_catalog=False, category_id="", price=None, prospect=None,
-                  catalog_product_id=""):
+                  catalog_product_id="", fields=None):
     """A new draft for one product, saved and sent to be checked: a regular listing, or in its catalog.
 
     category_id and price (a scraped listing's) win over the product's; so does catalog_product_id
@@ -802,7 +864,7 @@ def product_draft(organization, product, user, template=None, in_catalog=False, 
         product=product,
         price=price or product.list_price,
         quantity=1,
-        category_id=product.meli_category_id,
+        category_id=product.listing_category_id,
         created_by=user,
     )
     if in_catalog:
@@ -815,6 +877,9 @@ def product_draft(organization, product, user, template=None, in_catalog=False, 
     if not in_catalog:
         # A product with no description of its own starts from the scraped listing's, when there is one.
         draft.description_parts = with_scraped(default_parts(organization, product), prospect, product)
+    # A group's settings (family name, category, the variation value), set before the first check.
+    for name, value in (fields or {}).items():
+        setattr(draft, name, value)
     draft.status = ListingDraft.Status.CHECKING
     draft.save()
     dispatch_drafts(organization, "check", [draft.pk])

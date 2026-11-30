@@ -76,6 +76,60 @@
   {% if ai_note %}<p class="muted">{{ ai_note }}</p>{% endif %}
   {% if attributes_error %}<p class="error">{{ attributes_error }}</p>{% endif %}
   {% if draft.category_schema %}
+    {% if guided_variation %}
+      {# The field(s) buyers pick a variation by: first, highlighted, with the family it joins. #}
+      <fieldset class="form-grid guided variation-box" data-variation-box data-family-name="{{ variation_family_name }}"{% if not can_edit %} disabled{% endif %}>
+        <legend><span class="variation-chip">Makes the variation</span></legend>
+        <p class="muted wide">Buyers pick this in the listing: each variation needs its own value.</p>
+        {% for field in guided_variation %}{% include "meli/_guided_field.html" %}{% endfor %}
+        {% if family_strip or variation_family_name %}
+          <div class="wide family-strip" data-zoom-group>
+            {% for member in family_strip %}
+              <figure data-caption="{{ member.caption|lower }}"{% if member.status == "draft" %} title="Draft {{ member.item_id }}, not posted yet"{% elif member.status != "active" and member.status != "paused" %} class="is-gone" title="{{ member.status }}: doesn't sell"{% endif %}>
+                {% if member.picture %}<img src="{{ member.picture }}" alt="" loading="lazy" data-zoom>{% else %}<span class="thumb"></span>{% endif %}
+                <figcaption>{{ member.caption }}</figcaption>
+              </figure>
+            {% endfor %}
+            <figure class="is-self">
+              {% if variation_picture %}<img src="{{ variation_picture }}" alt="" loading="lazy" data-zoom>{% else %}<span class="thumb"></span>{% endif %}
+              <figcaption data-variation-self>—</figcaption>
+            </figure>
+          </div>
+          {% if variation_family_name %}<p class="muted wide">Title on Mercado Libre: <strong data-variation-title>{{ variation_family_name }}</strong></p>{% endif %}
+          <p class="error wide" data-variation-dup hidden>Another variation in this listing already has this value.</p>
+        {% endif %}
+      </fieldset>
+      <script>
+        (function () {
+          // Live caption, title and repeat warning for the variation box; one listener for every swap.
+          if (window.vimpleVariationBox) { window.vimpleVariationBox(); return; }
+          function caption(box) {
+            return Array.prototype.map.call(box.querySelectorAll("[name=attr_value]"), function (input) {
+              var omit = input.closest(".field").querySelector("[name=attr_omit]");
+              return omit && omit.checked ? "" : input.value.trim();
+            }).filter(Boolean).join(" ");
+          }
+          window.vimpleVariationBox = function () {
+            var box = document.querySelector("[data-variation-box]");
+            if (!box) return;
+            var text = caption(box);
+            var self = box.querySelector("[data-variation-self]");
+            if (self) self.textContent = text || "—";
+            var title = box.querySelector("[data-variation-title]");
+            if (title) title.textContent = (box.dataset.familyName + " " + text).trim();
+            var taken = Array.prototype.some.call(box.querySelectorAll(".family-strip figure[data-caption]:not(.is-gone)"), function (figure) {
+              return text && figure.dataset.caption === text.toLowerCase();
+            });
+            var dup = box.querySelector("[data-variation-dup]");
+            if (dup) dup.hidden = !taken;
+            box.classList.toggle("is-taken", taken);
+          };
+          document.addEventListener("input", function (event) { if (event.target.closest("[data-variation-box]")) window.vimpleVariationBox(); });
+          document.addEventListener("change", function (event) { if (event.target.closest("[data-variation-box]")) window.vimpleVariationBox(); });
+          window.vimpleVariationBox();
+        })();
+      </script>
+    {% endif %}
     <fieldset class="form-grid guided"{% if not can_edit %} disabled{% endif %}>
       <legend>Required by Mercado Libre</legend>
       {% for field in guided_required %}{% include "meli/_guided_field.html" %}{% empty %}<p class="muted wide">{% if draft.fast %}Nothing for this category.{% else %}Nothing beyond the brand, model and GTIN, which come from the product.{% endif %}</p>{% endfor %}

@@ -27,6 +27,7 @@
       <p class="muted">When Mercado Libre moderates a listing it shows here with its reason, and the bell warns you.</p>
     </div>
   {% else %}
+    {% if link_choices %}{% include "meli/_link_choices.html" %}{% endif %}
     <div id="flagged"{% if reading %} hx-get="{% url 'meli_flagged' %}?poll=reasons" hx-trigger="every 3s" hx-swap="none"{% endif %}>
       {% for group in groups %}
         <section class="card flagged-family" id="family-{{ group.listings.0.item_id }}">
@@ -51,6 +52,11 @@
                     <p class="error">Couldn't read why: {{ listing.moderation.error }}</p>
                   {% else %}
                     <p class="muted">Mercado Libre gave no reason here. Its email, or the listing on Mercado Libre, says why.</p>
+                  {% endif %}
+                  {% if can_edit and not listing.product_id and not listing.combo_id %}
+                    {% url 'meli_listing_link' listing.pk as link_action %}
+                    {% url 'meli_flagged' as flagged_url %}
+                    {% include "meli/_link_form.html" with action=link_action next=flagged_url anchor="link-"|add:listing.item_id %}
                   {% endif %}
                   {% if can_edit %}
                     <form method="post" action="{% url 'meli_listing_copy' listing.pk %}" class="inline">
