@@ -272,6 +272,7 @@ def meli_draft(request, pk):
             "can_edit": can_edit and not draft.locked(),
             # The scraped listing this draft started from: the competitor shown under the price.
             "scraped": scraped,
+            **_family_context(draft),
             "picture_options": _picture_rows(draft, pictures),
             "ready_missing": _ready_missing(organization, draft) if can_edit and not draft.locked() else [],
             **(_fix_context(draft) if fix_offered(draft, can_edit and not draft.locked()) else {}),
@@ -286,6 +287,16 @@ def meli_draft(request, pk):
             "active_tab": "meli_new",
         },
     )
+
+
+def _family_context(draft):
+    """A posted variation: whether Mercado Libre put it in its family's listing."""
+    if not (draft.family_id and draft.item_id):
+        return {}
+    from .variations import family_state
+
+    state, members = family_state(draft)
+    return {"family_state": state, "family_members": members}
 
 
 LISTING_SENT = "meli_listing_sent"

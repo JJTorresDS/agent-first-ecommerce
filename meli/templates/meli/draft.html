@@ -22,7 +22,12 @@
     {% else %}
       <p class="muted">{% if draft.regular %}{% if draft.combo_id %}Combo listing of{% else %}Regular listing of{% endif %} <a href="{{ draft.listed_url }}">{{ draft.listed.sku }}</a>{% else %}<a href="{{ draft.catalog_url }}" target="_blank" rel="noopener">{{ draft.catalog_product_id }}</a>{% endif %} · <span id="draft-available">{{ available }}</span> {% if draft.combo_id %}can be made from the Depósito{% else %}in stock in the Depósito{% endif %} · Draft #{{ draft.pk }}</p>
     {% endif %}
-    {% if draft.source_item_id %}
+    {% if draft.family_id %}
+      <p class="muted">Variation of <a href="https://articulo.mercadolibre.com.ar/{{ draft.source_item_id|slice:':3' }}-{{ draft.source_item_id|slice:'3:' }}" target="_blank" rel="noopener">{{ draft.family_name }}</a>: it keeps the listing's family name and category so Mercado Libre shows it there. Set what makes it different below.</p>
+      {% if family_state == "joined" %}<p><span class="pill active">In the same listing</span> {% for member in family_members %}<span class="mono">{{ member.item_id }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+      {% elif family_state == "apart" %}<p class="error">Mercado Libre listed it on its own, not in {{ draft.family_name }}'s listing.</p>
+      {% elif family_state == "waiting" %}<p class="muted"><span class="spinner" aria-hidden="true"></span> Posted: waiting for Mercado Libre to show which listing it joined. Reload in a minute.</p>{% endif %}
+    {% elif draft.source_item_id %}
       <p class="muted">Copied from <a href="https://articulo.mercadolibre.com.ar/{{ draft.source_item_id|slice:':3' }}-{{ draft.source_item_id|slice:'3:' }}" target="_blank" rel="noopener">{{ draft.source_item_id }}</a>. Posting makes a new item; the original stays as it is.</p>
     {% endif %}
     {% if scraped %}

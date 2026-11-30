@@ -643,6 +643,12 @@ class ListingDraft(ListingSettings):
     source_item_id = models.CharField(
         max_length=32, blank=True, help_text="The Mercado Libre item this draft was copied from (Copy listing)."
     )
+    family_id = models.CharField(
+        max_length=32, blank=True, help_text="Add variation: the Mercado Libre family (listing) it joins."
+    )
+    family_name = models.CharField(
+        max_length=255, blank=True, help_text="Add variation: the family's name, sent exactly as the family has it."
+    )
     published_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

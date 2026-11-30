@@ -141,7 +141,8 @@ def build_item(draft, settings, user_products=False, overrides=True):
         # A copied listing keeps its own title (draft.title); empty, the product's.
         title = (draft.title or "").strip() or listed.title
         if user_products:
-            body["family_name"] = title
+            # A variation keeps its family's name exactly, so Mercado Libre shows it in the same listing.
+            body["family_name"] = draft.family_name or title
         else:
             body["title"] = title
         # The draft's own pick (fast listings, or chosen from a scraped listing), else the product's. One
@@ -581,6 +582,8 @@ def schema_of(attributes):
             continue
         # Hidden ones (EMPTY_GTIN_REASON) are kept for their values and ids, but never asked for.
         hidden = bool(tags.get("hidden"))
+        # An attribute variations of one listing differ in (color, size).
+        variation = bool(tags.get("allow_variations") or tags.get("variation_attribute"))
         required = bool(tags.get("required")) and not hidden
         listed = [value for value in attribute.get("values") or [] if isinstance(value, dict) and value.get("name")]
         kind = str(attribute.get("value_type") or "")
@@ -603,6 +606,7 @@ def schema_of(attributes):
                 "units": units[:20],
                 "default_unit": str(attribute.get("default_unit") or "")[:20],
                 "hint": str(attribute.get("hint") or attribute.get("tooltip") or "")[:300],
+                "variation": variation,
             }
         )
     return schema
@@ -779,6 +783,13 @@ def _check_one(draft, token, defaults, stock, site, user_products=False):
     if wrong:
         _set(draft, ListingDraft.Status.NEEDS_FIX, invalid_message(wrong))
         return
+    if draft.family_id:
+        from .variations import variation_problem
+
+        problem = variation_problem(draft, body, user_products)
+        if problem:
+            _set(draft, ListingDraft.Status.NEEDS_FIX, problem)
+            return
     try:
         validate_item(token, body)
     except MercadoLibreError as error:

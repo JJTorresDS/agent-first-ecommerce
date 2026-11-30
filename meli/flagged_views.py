@@ -215,3 +215,65 @@ def meli_listing_copy(request, pk):
         messages.warning(request, "Connect Mercado Libre to list it.")
         return redirect("meli_listings")
     return _opened(request, [copy_draft(organization, listing, request.user)], f"Copy of {listing.item_id}")
+
+
+@require_app(AppAccess.App.CATALOG)
+def meli_listing_variation(request, pk):
+    """Add variation: pick the product the new variation sells (or none), then edit its draft."""
+    from catalog.models import MasterProduct
+
+    from .drafts import uses_user_products
+    from .variations import family_members, variation_draft, variation_keys
+
+    organization, can_edit = _scope(request)
+    if not can_edit:
+        return HttpResponseForbidden(READ_ONLY)
+    listing = get_object_or_404(MeliListing.objects.select_related("product"), organization=organization, pk=pk)
+    payload = listing.payload or {}
+    members = family_members(organization, payload.get("family_id")) or [listing]
+    keys = variation_keys(members)
+    user_products = uses_user_products(organization)
+    error = ""
+    if request.method == "POST" and user_products and payload.get("family_name"):
+        sku = request.POST.get("sku", "").strip().upper()
+        product = None
+        if sku:
+            product = MasterProduct.objects.filter(organization=organization, sku=sku).first()
+            if product is None:
+                error = f"No product with SKU {sku} in this organization."
+        if not error:
+            draft = variation_draft(organization, listing, request.user, product=product)
+            messages.success(request, f"Variation draft #{draft.pk}: set what makes it different, then Save and check.")
+            return redirect("meli_draft", pk=draft.pk)
+    for member in members:
+        values = {
+            str(attribute.get("id")): attribute.get("value_name")
+            for attribute in (member.payload or {}).get("attributes") or [] if isinstance(attribute, dict)
+        }
+        member.differs = [(key, values.get(key) or "—") for key in keys]
+        member.picture = next(
+            (str(item.get("secure_url") or item.get("url")) for item in (member.payload or {}).get("pictures") or []
+             if isinstance(item, dict)), member.thumbnail,
+        )
+    # Mercado Libre's own names for them ("Color"), from the family's items.
+    names = {}
+    for member in members:
+        for attribute in (member.payload or {}).get("attributes") or []:
+            if isinstance(attribute, dict) and attribute.get("id") in keys and attribute.get("name"):
+                names.setdefault(attribute["id"], str(attribute["name"]))
+    linked = {member.product_id for member in members if member.product_id}
+    products = (
+        MasterProduct.objects.filter(organization=organization).exclude(pk__in=linked)
+        .exclude(status="archived").only("sku", "title").order_by("sku")[:500]
+    )
+    return render(request, "meli/variation.html", {
+        "listing": listing,
+        "family_name": payload.get("family_name") or "",
+        "members": members,
+        "key_names": [names.get(key, key.replace("_", " ").capitalize()) for key in keys],
+        "user_products": user_products,
+        "products": products,
+        "sku": request.POST.get("sku", ""),
+        "error": error,
+        "active_tab": "meli",
+    })

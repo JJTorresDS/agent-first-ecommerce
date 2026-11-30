@@ -30,6 +30,7 @@
         {% csrf_token %}
         <br><button type="submit" class="link-button" title="A new draft with this listing's values, to edit and post as a new listing">Copy</button>
       </form>
+      {% if row.payload.family_name and row.status != "closed" %} · <a href="{% url 'meli_listing_variation' row.pk %}" title="Another color or size, shown in this same listing">Add variation</a>{% endif %}
     {% endif %}
   </td>
   <td>

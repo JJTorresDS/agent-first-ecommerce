@@ -215,7 +215,14 @@ Organization is the tenant. Its UUID does not change. The name can.
 - Fix and relist makes one corrected draft per item (copy_draft with the proposal); not_allowed relists nothing. Nothing is posted until the user posts the draft. A forbidden item can't be reactivated: the original stays as it is.
 - Copy listing (a Listings row's Copy, or Copy as it is on the Flagged tab; meli/listing_copy.py) builds a draft from the synced payload, no Mercado Libre call on the page: a product's or combo's draft when the listing is linked (SKU kept; brand, model and GTIN from the product), else a fast draft with the package from SELLER_PACKAGE_*. Title (family_name first), pictures (the seller's own picture ids, nothing uploaded), price, category and attributes, never SKU, condition, taxes or package as attributes. ListingDraft.source_item_id names the item; a copied regular draft keeps its own title (draft.title wins over the product's in build_item). The description is read in the worker (action copy_description, or MeliModeration's), then the draft is checked.
 
+## Add variation
 
+- This seller lists with user products: each variation is its own item, and Mercado Libre shows items in one listing (payload family_id) when they share the family_name exactly (a trailing space included) and the category, and differ in variation attributes (COLOR, SIZE…).
+- A Listings row's Add variation (items with a family_name) opens /catalog/meli/listings/<pk>/variation/ (meli_listing_variation): the family's items with what they differ in, and the product the new one sells (SKU, this organization only; empty makes a fast draft with the listing's package and no pictures). meli/variations.py variation_draft copies the source like Copy listing, without the differing values, with ListingDraft.family_id and family_name; build_item sends that family_name exactly. The draft page locks title and category.
+- The differing attributes (variation_keys): the category schema's variation-tagged ones (schema_of keeps allow_variations as variation) the family uses, else the ones that differ between its items (never SKU, package, GTIN, brand, model, taxes or yes/no), else COLOR/MAIN_COLOR/SIZE. The check (variation_problem) stops a draft without them, with the same values as an item already in the family, in another category, or for a seller without user products.
+- Once posted, the draft page reads the synced item's family_id: in the same listing, listed on its own, or waiting for Mercado Libre.
+
+## Access and impersonation
 
 - Only a superuser can view Vimple as another user, never as a superuser, themselves or an inactive user. A GET shows a confirmation; only a POST switches. The session keeps the superuser id and where to return (Access page or Django admin), written after login(), which empties the session.
 

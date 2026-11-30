@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Add variation{% endblock %}
+
+{% block content %}
+  {% include "meli/_tabs.html" %}
+  <p class="crumb"><a href="{% url 'meli_listings' %}">← Listings</a></p>
+  <div class="page-head">
+    <h1>Add variation</h1>
+  </div>
+  <p class="page-lead">Add another {% for name in key_names %}{{ name|lower }}{% if not forloop.last %} or {% endif %}{% endfor %} to “{{ family_name|default:listing.title }}”, shown in the same listing on Mercado Libre.</p>
+
+  {% if not user_products %}
+    <div class="card empty">
+      <p>This Mercado Libre account doesn't use user products, so a variation can't be added as its own item.</p>
+      <p class="muted">Add it on Mercado Libre, inside the listing.</p>
+    </div>
+  {% elif not family_name %}
+    <div class="card empty"><p>Mercado Libre hasn't given this listing a family name yet, so a variation can't join it. Sync the listings and try again.</p></div>
+  {% else %}
+    <section class="card">
+      <h2>In this listing now</h2>
+      <ul class="variation-members">
+        {% for member in members %}
+          <li>
+            {% if member.picture %}<img class="thumb" src="{{ member.picture }}" alt="" loading="lazy" data-zoom>{% else %}<span class="thumb"></span>{% endif %}
+            <div>
+              <p>{% for key, value in member.differs %}<strong>{{ value }}</strong>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+              <p class="muted"><span class="mono">{{ member.item_id }}</span> · {{ member.status }}{% if member.product %} · <span class="sku">{{ member.product.sku }}</span>{% endif %}</p>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>The new variation</h2>
+      <form method="post" class="form-grid">
+        {% csrf_token %}
+        <div class="field wide">
+          <label for="variation-sku">Product it sells (SKU)</label>
+          <input type="text" id="variation-sku" name="sku" value="{{ sku }}" list="variation-products" autocomplete="off" placeholder="BEAUTY-SLMASK-NAEZ-LOVE-ROSA">
+          <datalist id="variation-products">
+            {% for product in products %}<option value="{{ product.sku }}">{{ product.title }}</option>{% endfor %}
+          </datalist>
+          {% if error %}<p class="error">{{ error }}</p>{% endif %}
+          <p class="muted">Its pictures, stock and SKU come from the product. Empty: a draft without a product, where you add the pictures yourself.</p>
+        </div>
+        <p class="muted wide">The draft keeps the listing's family name and category, so Mercado Libre shows it here. Its check stops one with the same {% for name in key_names %}{{ name|lower }}{% if not forloop.last %} and {% endif %}{% endfor %} as a variation already in the listing.</p>
+        <div class="actions wide">
+          <button type="submit" class="accent">Create variation draft</button>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -38,7 +38,7 @@ from meli.draft_views import (
 from meli.category_views import meli_categories
 from meli.claim_views import mercadolibre_claims
 from meli.import_views import catalog_import, catalog_new
-from meli.flagged_views import meli_flagged, meli_listing_copy
+from meli.flagged_views import meli_flagged, meli_listing_copy, meli_listing_variation
 from meli.listing_views import meli_listing_history, meli_listing_row, meli_listings
 from meli.views import (
     mercadolibre_callback,
@@ -103,6 +103,7 @@ urlpatterns = [
     path("catalog/meli/", meli_listings, name="meli_listings"),
     path("catalog/meli/flagged/", meli_flagged, name="meli_flagged"),
     path("catalog/meli/listings/<int:pk>/copy/", meli_listing_copy, name="meli_listing_copy"),
+    path("catalog/meli/listings/<int:pk>/variation/", meli_listing_variation, name="meli_listing_variation"),
     path("catalog/meli/history/<str:item_id>/", meli_listing_history, name="meli_listing_history"),
     path("catalog/meli/row/<int:pk>/", meli_listing_row, name="meli_listing_row"),
     path("catalog/import/", catalog_import, name="catalog_import"),
