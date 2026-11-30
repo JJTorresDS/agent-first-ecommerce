@@ -606,6 +606,7 @@
     .claim-deadline strong, .claim-deadline span { display: block; }
     .claims-table p { margin: 0.15rem 0 0; }
     .qty-cell { white-space: nowrap; }
+    .qty-edit input.is-changed { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
     .qty-edit { display: inline-flex; align-items: center; gap: 0.35rem; }
     .qty-edit input { width: 4.5rem; text-align: right; padding: 0.3rem 0.4rem; }
     .qty-note { display: block; font-size: 0.8rem; margin-top: 0.2rem; white-space: normal; }
@@ -1398,6 +1399,104 @@
       document.addEventListener("input", function (event) {
         if (event.target.matches && event.target.matches("input[list='category-suggestions']")) show(event.target);
       });
+    })();
+  </script>
+  <script>
+    // Unapplied changes. A form[data-unapplied] holds boxes with data-original (their saved value) and one
+    // [data-apply] submit button, shown while a box differs. Leaving by a link or another form asks first
+    // (#unapplied-dialog, made on first use); reload, back and closing the tab get the browser's own question.
+    (function () {
+      var dialog = null;
+      var pending = null;
+      var guarded = null;
+      var leaving = false;
+      function changed(form) {
+        return Array.prototype.filter.call(form.querySelectorAll("[data-original]"), function (box) {
+          return box.value.trim() !== box.getAttribute("data-original");
+        });
+      }
+      function dirtyForm() {
+        var forms = document.querySelectorAll("form[data-unapplied]");
+        for (var i = 0; i < forms.length; i++) if (changed(forms[i]).length) return forms[i];
+        return null;
+      }
+      function refresh() {
+        document.querySelectorAll("form[data-unapplied]").forEach(function (form) {
+          var boxes = changed(form);
+          form.querySelectorAll("[data-original]").forEach(function (box) { box.classList.toggle("is-changed", boxes.indexOf(box) >= 0); });
+          var apply = form.querySelector("[data-apply]");
+          if (!apply) return;
+          apply.hidden = !boxes.length;
+          apply.textContent = boxes.length > 1 ? "Apply changes (" + boxes.length + ")" : "Apply changes";
+        });
+      }
+      function made() {
+        if (dialog) return dialog;
+        dialog = document.createElement("dialog");
+        dialog.className = "modal";
+        dialog.id = "unapplied-dialog";
+        dialog.setAttribute("aria-labelledby", "unapplied-title");
+        dialog.innerHTML = '<h2 id="unapplied-title">You have unapplied changes</h2>' +
+          '<p class="muted">If you leave this page now, they\'re lost.</p>' +
+          '<div class="actions"><button type="button" data-close-dialog>Stay</button>' +
+          '<button type="button" data-unapplied-leave>Leave without applying</button>' +
+          '<button type="button" class="primary" data-unapplied-apply>Apply changes</button></div>';
+        document.body.appendChild(dialog);
+        dialog.querySelector("[data-unapplied-leave]").addEventListener("click", function () {
+          dialog.close();
+          if (pending) pending();
+        });
+        dialog.querySelector("[data-unapplied-apply]").addEventListener("click", function () {
+          dialog.close();
+          var apply = guarded && guarded.querySelector("[data-apply]");
+          if (apply) guarded.requestSubmit(apply);
+        });
+        return dialog;
+      }
+      function ask(go, form) { pending = go; guarded = form; made().showModal(); }
+      document.addEventListener("input", function (event) {
+        if (event.target.closest && event.target.closest("form[data-unapplied]")) refresh();
+      });
+      // A poll that replaces the list re-renders Apply changes hidden; the preserved boxes still say what changed.
+      document.body.addEventListener("htmx:afterSettle", refresh);
+      // Enter in a box applies; it never submits through another button of the form (Post selected).
+      document.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || !event.target.matches || !event.target.matches("form[data-unapplied] [data-original]")) return;
+        event.preventDefault();
+        var apply = event.target.form.querySelector("[data-apply]");
+        if (apply && !apply.hidden) event.target.form.requestSubmit(apply);
+      });
+      // Capture phase: before the progress bar's click handler, which skips a prevented click.
+      document.addEventListener("click", function (event) {
+        if (leaving) return;
+        var link = event.target.closest && event.target.closest("a[href]");
+        if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (link.target || link.hasAttribute("download") || link.hasAttribute("hx-get") || link.hasAttribute("hx-post")) return;
+        if ((link.getAttribute("href") || "").charAt(0) === "#") return;
+        var form = dirtyForm();
+        if (!form) return;
+        event.preventDefault();
+        event.stopPropagation();
+        ask(function () { leaving = true; window.location.href = link.href; }, form);
+      }, true);
+      document.addEventListener("submit", function (event) {
+        var target = event.target;
+        if (target.hasAttribute("data-unapplied")) { leaving = true; return; }
+        if (leaving || target.hasAttribute("hx-post") || target.hasAttribute("hx-get")) return;
+        var form = dirtyForm();
+        if (!form) return;
+        // Another form that leaves the page (switching organization, signing out): the same question.
+        event.preventDefault();
+        event.stopPropagation();
+        var submitter = event.submitter && event.submitter.form === target ? event.submitter : undefined;
+        ask(function () { leaving = true; target.requestSubmit(submitter); }, form);
+      }, true);
+      window.addEventListener("beforeunload", function (event) {
+        if (leaving || !dirtyForm()) return;
+        event.preventDefault();
+        event.returnValue = "";
+      });
+      refresh();
     })();
   </script>
   <div id="page-progress" aria-hidden="true"></div>

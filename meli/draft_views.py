@@ -39,6 +39,61 @@ READ_ONLY = "Only owners and admins can create Mercado Libre listings."
 SCRAPED_ACTIONS = {"scraped_category", "scraped_link", "scraped_dismiss", "scraped_restore", "dismiss_selected", "restore_selected", "delete_selected"}
 
 
+QUANTITY_ACTIONS = {"apply_quantities", "post", "post_all"}
+
+
+def _apply_quantities(request, organization, stock):
+    """The drafts list's quantity boxes (quantity-<pk>): all saved, or none when one doesn't fit.
+
+    Returns ({pk: problem}, {pk: typed text} for every changed row, [saved drafts]). Only this organization's
+    drafts that can still change; templates stay at 1. Saved without checking again: a ready draft stays ready.
+    """
+    from django.utils import timezone
+
+    from .forms import _quantity_problem
+
+    rows = (
+        ListingDraft.objects.filter(organization=organization, template=False)
+        .exclude(status__in=ListingDraft.LOCKED)
+        .select_related("product", "combo")
+        .prefetch_related("combo__items")
+    )
+    errors, typed, changed = {}, {}, []
+    for draft in rows:
+        raw = request.POST.get(f"quantity-{draft.pk}")
+        if raw is None:
+            continue
+        raw = raw.strip()
+        try:
+            quantity = int(raw)
+        except ValueError:
+            quantity = 0
+        if quantity == draft.quantity:
+            continue
+        typed[draft.pk] = raw[:10]
+        problem = "At least 1." if quantity < 1 else _quantity_problem(quantity, available_for(draft, stock))
+        if problem:
+            errors[draft.pk] = problem
+        else:
+            draft.quantity = quantity
+            changed.append(draft)
+    if errors or not changed:
+        return errors, typed, []
+    now = timezone.now()
+    for draft in changed:
+        draft.updated_at = now
+    ListingDraft.objects.bulk_update(changed, ["quantity", "updated_at"])
+    return {}, {}, changed
+
+
+def _saved_note(saved):
+    if not saved:
+        return "Nothing to apply: the quantities are as they were."
+    if len(saved) == 1:
+        return f"Quantity saved: draft #{saved[0].pk} → {saved[0].quantity}."
+    return f"{len(saved)} quantities saved."
+
+
 def _scope(request):
     membership = membership_for(request.user)
     return membership.organization, can_edit_products(membership)
@@ -63,6 +118,15 @@ def meli_drafts(request):
         from .prospect_views import scraped_post
 
         return scraped_post(request, organization)
+    quantity_errors, typed = {}, {}
+    if action in QUANTITY_ACTIONS:
+        # Typed quantities count before anything is posted; one that doesn't fit stops the whole click.
+        quantity_errors, typed, saved = _apply_quantities(request, organization, stock)
+        if quantity_errors:
+            action = ""
+        elif action == "apply_quantities":
+            messages.success(request, _saved_note(saved))
+            return redirect("meli_drafts")
     if action == "defaults":
         defaults_form = ListingDefaultsForm(request.POST, instance=defaults, prefix="defaults")
         if defaults_form.is_valid():
@@ -110,6 +174,8 @@ def meli_drafts(request):
     )
     for draft in drafts:
         draft.stock = available_for(draft, stock)
+        draft.quantity_error = quantity_errors.get(draft.pk, "")
+        draft.typed = typed.get(draft.pk)
     context = {
         "drafts": drafts,
         "busy": any(draft.status in ListingDraft.BUSY for draft in drafts),
@@ -220,37 +286,6 @@ def meli_draft(request, pk):
             "active_tab": "meli_new",
         },
     )
-
-
-@require_app(AppAccess.App.CATALOG)
-@require_POST
-def meli_draft_quantity(request, pk):
-    """The drafts list's quantity box: saved without checking again, never above the Depósito stock.
-
-    A ready draft stays ready; posting checks the stock once more.
-    """
-    from .forms import _quantity_problem
-
-    organization, can_edit = _scope(request)
-    if not can_edit:
-        return HttpResponseForbidden(READ_ONLY)
-    draft = get_object_or_404(ListingDraft.objects.select_related("product", "combo"), organization=organization, pk=pk)
-    if draft.locked() or draft.template:
-        return HttpResponseForbidden("This draft's quantity can't change here.")
-    draft.stock = available_for(draft, stock_by_product(organization))
-    context = {"draft": draft, "can_edit": True}
-    try:
-        quantity = int(request.POST.get("quantity", ""))
-    except ValueError:
-        quantity = 0
-    problem = "At least 1." if quantity < 1 else _quantity_problem(quantity, draft.stock)
-    if problem:
-        context["quantity_error"] = problem
-    else:
-        draft.quantity = quantity
-        draft.save(update_fields=["quantity", "updated_at"])
-        context["quantity_saved"] = True
-    return render(request, "meli/_draft_quantity.html", context)
 
 
 LISTING_SENT = "meli_listing_sent"

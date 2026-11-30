@@ -1,6 +1,7 @@
 <section id="drafts" class="card flush"{% if busy %} hx-get="{% url 'meli_drafts' %}?poll=drafts" hx-trigger="every 3s" hx-target="#drafts" hx-select="#drafts" hx-swap="outerHTML"{% endif %}>
   {% if drafts %}
-    <form method="post" action="{% url 'meli_drafts' %}">
+    {# data-unapplied: base.html warns before leaving with a changed quantity box, and shows Apply changes. #}
+    <form method="post" action="{% url 'meli_drafts' %}" data-unapplied>
       {% csrf_token %}
       <div class="table-scroll">
         <table class="list">
@@ -48,6 +49,7 @@
             {# hx-preserve: the list reloads every 3 s while a draft is busy; a tick must survive it. #}
             <input type="checkbox" name="pause_after" value="1" id="pause-after" hx-preserve> Post paused, to review on Mercado Libre first
           </label>
+          <button type="submit" name="action" value="apply_quantities" class="primary" data-apply hidden>Apply changes</button>
           <button type="submit" name="action" value="post"{% if not ready_count %} disabled{% endif %}>Post selected</button>
           <button class="accent" type="submit" name="action" value="post_all"{% if not ready_count %} disabled{% endif %}>Post all ready ({{ ready_count }})</button>
         </div>

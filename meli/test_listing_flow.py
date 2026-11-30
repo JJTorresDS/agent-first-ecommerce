@@ -134,10 +134,7 @@ class NewModelTests(PerfumeDraftCase):
 
 
 class DraftQuantityTests(PerfumeDraftCase):
-    """The drafts list's quantity box."""
-
-    def save(self, draft, quantity):
-        return self.client.post(f"/catalog/meli/new/{draft.pk}/quantity/", {"quantity": quantity})
+    """The drafts list's quantity boxes, saved by Apply changes or a Post button."""
 
     def ready_draft(self):
         self.create()
@@ -146,28 +143,48 @@ class DraftQuantityTests(PerfumeDraftCase):
         draft.refresh_from_db()
         return draft
 
-    def test_the_list_offers_a_box_and_saving_keeps_the_draft_ready(self):
+    def apply(self, draft, quantity, action="apply_quantities"):
+        return self.client.post("/catalog/meli/new/", {"action": action, f"quantity-{draft.pk}": quantity}, follow=True)
+
+    def test_typing_saves_nothing_until_apply_changes(self):
         draft = self.ready_draft()
-        self.assertContains(self.client.get("/catalog/meli/new/"), f'id="draft-qty-input-{draft.pk}"')
-        response = self.save(draft, 3)
-        self.assertContains(response, "Saved")
+        page = self.client.get("/catalog/meli/new/")
+        self.assertContains(page, f'name="quantity-{draft.pk}"')
+        self.assertContains(page, 'data-original="1"')
+        self.assertContains(page, 'value="apply_quantities" class="primary" data-apply hidden')
+        self.assertContains(page, "data-unapplied>")
+        response = self.apply(draft, 3)
+        self.assertContains(response, f"Quantity saved: draft #{draft.pk} → 3.")
         draft.refresh_from_db()
         self.assertEqual((draft.quantity, draft.status), (3, ListingDraft.Status.READY))
 
-    def test_never_above_the_depósito_stock(self):
+    def test_one_box_over_the_stock_saves_none_and_keeps_what_was_typed(self):
         draft = self.ready_draft()
-        self.assertContains(self.save(draft, 4), "Only 3 in stock in the Depósito.")
-        self.assertContains(self.save(draft, 0), "At least 1.")
-        self.assertContains(self.save(draft, "x"), "At least 1.")
+        response = self.apply(draft, 4)
+        self.assertContains(response, "Only 3 in stock in the Depósito.")
+        self.assertContains(response, 'value="4" data-original="1"')
+        self.assertContains(self.apply(draft, "x"), "At least 1.")
         draft.refresh_from_db()
         self.assertEqual(draft.quantity, 1)
+
+    def test_post_all_applies_typed_quantities_first_and_a_wrong_one_posts_nothing(self):
+        draft = self.ready_draft()
+        self.apply(draft, 9, action="post_all")
+        draft.refresh_from_db()
+        self.assertEqual((draft.quantity, draft.status), (1, ListingDraft.Status.READY))
+        self.apply(draft, 2, action="post_all")
+        draft.refresh_from_db()
+        self.assertEqual(draft.quantity, 2)
+        self.assertNotEqual(draft.status, ListingDraft.Status.READY)
 
     def test_a_posting_draft_or_another_organizations_one_does_not_change(self):
         draft = self.ready_draft()
         ListingDraft.objects.filter(pk=draft.pk).update(status=ListingDraft.Status.QUEUED)
-        self.assertEqual(self.save(draft, 2).status_code, 403)
+        self.apply(draft, 2)
+        draft.refresh_from_db()
+        self.assertEqual(draft.quantity, 1)
         other = Organization.objects.create(name="Other")
         theirs = ListingDraft.objects.create(organization=other, kind=ListingDraft.Kind.PRODUCT, price=1, quantity=1)
-        self.assertEqual(self.save(theirs, 2).status_code, 404)
+        self.apply(theirs, 2)
         theirs.refresh_from_db()
         self.assertEqual(theirs.quantity, 1)
