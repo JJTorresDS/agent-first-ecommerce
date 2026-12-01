@@ -594,7 +594,8 @@ def fetch_open_claims(access_token, seller_id):
 
 def fetch_infractions(access_token, seller_id, item_id):
     """Mercado Libre's infractions on one of the seller's items: why it was moderated. A list of dicts."""
-    query = urlencode({"related_item_id": item_id, "limit": 50})
+    # Mercado Libre refuses more than 20 ("limit max value is 20").
+    query = urlencode({"related_item_id": item_id, "limit": 20})
     seller = quote(str(seller_id), safe="")
     payload = _api_request(
         access_token, f"https://api.mercadolibre.com/moderations/infractions/{seller}?{query}", expect=(dict, list)

@@ -164,6 +164,11 @@ def store_items(organization, items):
         stale.delete()
     from inventory.ledger import apply_pending_sales
 
+    from .moderation import forget_flagged
+
+    # The bell's flagged count reads statuses these rows may have changed.
+    forget_flagged(organization.pk)
+
     from .listing_templates import pause_active
 
     apply_pending_sales(organization)

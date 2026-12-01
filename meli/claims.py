@@ -216,9 +216,25 @@ def due_summary(organization):
     """(open claims with a deadline, the earliest deadline): one query, for the bell and the sidebar."""
     from django.db.models import Count, Min
 
+    from django.core.cache import cache
+
     if organization is None:
         return 0, None
+    key = due_key(organization.pk)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
     found = MeliClaim.objects.filter(organization=organization, status="opened", due_at__isnull=False).aggregate(
         count=Count("pk"), first=Min("due_at")
     )
-    return found["count"], found["first"]
+    summary = (found["count"], found["first"])
+    cache.set(key, summary, ALERT_SECONDS)
+    return summary
+
+
+# The bell asks on every page; a claim write clears it (meli/apps.py), so this only bounds a missed one.
+ALERT_SECONDS = 5 * 60
+
+
+def due_key(organization_id):
+    return f"meli:claims-due:{organization_id}"

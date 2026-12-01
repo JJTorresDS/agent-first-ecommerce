@@ -7,6 +7,18 @@ class MeliConfig(AppConfig):
     verbose_name = "Mercado Libre"
 
     def ready(self):
+        from django.core.cache import cache
+        from django.db.models.signals import post_delete, post_save
+
+        from .claims import due_key
+        from .models import MeliClaim
+
+        def forget_claims(sender, instance, **kwargs):
+            # The bell's claims count for this organization is read again on the next page.
+            cache.delete(due_key(instance.organization_id))
+
+        post_save.connect(forget_claims, sender=MeliClaim, dispatch_uid="meli-forget-claims-save")
+        post_delete.connect(forget_claims, sender=MeliClaim, dispatch_uid="meli-forget-claims-delete")
         from inbox.channels import (
             register_list_action,
             register_opener,

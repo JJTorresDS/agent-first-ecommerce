@@ -143,9 +143,27 @@ def flagged_listings(organization):
 
 def flagged_count(organization):
     """Items under review, for the bell and the sidebar: one query."""
+    from django.core.cache import cache
+
     if organization is None:
         return 0
-    return MeliListing.objects.filter(organization=organization, status=FLAGGED).values("item_id").distinct().count()
+    key = flagged_key(organization.pk)
+    count = cache.get(key)
+    if count is None:
+        count = MeliListing.objects.filter(organization=organization, status=FLAGGED).values("item_id").distinct().count()
+        # Listing writes clear it (store_items); this only bounds a write that didn't.
+        cache.set(key, count, 5 * 60)
+    return count
+
+
+def flagged_key(organization_id):
+    return f"meli:flagged-count:{organization_id}"
+
+
+def forget_flagged(organization_id):
+    from django.core.cache import cache
+
+    cache.delete(flagged_key(organization_id))
 
 
 def family_of(listing):

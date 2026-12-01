@@ -38,6 +38,7 @@ Organization is the tenant. Its UUID does not change. The name can.
 - On phones (max-width 768px) the inbox shows one pane at a time, chosen by #inbox data-view (list or thread). A row click and inboxShowList set it in the browser, so no request may replace #inbox. Check layout changes at 390px as well as on desktop.
 - Writing a chat (inbox.services.upsert_thread) is bulk: one read of its messages, one bulk_create, one bulk_update (set updated_at yourself; bulk_update skips auto_now), one delete. Never one query per message: a 35-message chat once took 154 queries, 6-10 s on Render. A sent reply is one row (meli.postsale.remember_reply), about 6 queries.
 - Every query and Redis call crosses the network to Postgres (our own server) or Upstash. Keep the Postgres pool and the shared Redis client, and count queries when adding to an inbox request.
+- Per page: apps_for is kept on the user for the request (any AppAccess write clears it, like memberships_for). The bell's Mercado Libre counts (claims due, flagged listings) are kept in the cache for up to 5 minutes and cleared on writes: a MeliClaim save or delete (meli/apps.py signals) and store_items. A new alert read on every page needs the same: cache it and clear it where its rows change.
 - When a UI fix does not hold, find where the wrong value first appears before adding another guard. Log the value read and the value expected side by side.
 - Remove debug logging, such as #region agent log blocks and .cursor/debug-*.log writers, before finishing.
 

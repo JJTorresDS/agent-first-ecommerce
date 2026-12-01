@@ -74,6 +74,8 @@ class PickTests(PerfumeDraftCase):
         self.assertNotContains(page, "Create listing")
 
     def test_more_rows_take_no_more_queries(self):
+        # Warm: the bell's counts are cached after the first page.
+        self.pick()
         with CaptureQueriesContext(connection) as one:
             self.pick()
         for variant in ("10ML", "20ML", "40ML"):

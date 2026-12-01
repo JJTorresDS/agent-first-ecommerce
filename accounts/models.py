@@ -347,8 +347,20 @@ def _profile_for(user):
         return None
 
 
+_app_access_writes = 0
+
+
+@receiver([post_save, post_delete], sender=AppAccess)
+def _forget_apps(**kwargs):
+    global _app_access_writes
+    _app_access_writes += 1
+
+
 def apps_for(user, membership=None):
-    """The apps this user can open in the active organization, in one query."""
+    """The apps this user can open in the active organization, in one query, kept on the user for the request.
+
+    require_app, the nav and a view's own checks all ask; any AppAccess write clears it.
+    """
     if not getattr(user, "is_authenticated", False):
         return set()
     if user.is_superuser:
@@ -356,12 +368,18 @@ def apps_for(user, membership=None):
     membership = membership or membership_for(user)
     if membership is None:
         return set()
-    return set(
+    cached = getattr(user, "_apps_cache", None)
+    key = (_app_access_writes, membership.organization_id)
+    if cached is not None and cached[0] == key:
+        return set(cached[1])
+    apps = set(
         AppAccess.objects.filter(
             user=user,
             organization=membership.organization,
         ).values_list("app", flat=True)
     )
+    user._apps_cache = (key, frozenset(apps))
+    return apps
 
 
 def user_can_open(user, app, membership=None):
