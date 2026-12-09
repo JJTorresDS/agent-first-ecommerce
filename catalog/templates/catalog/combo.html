@@ -20,6 +20,7 @@
         {% include "_field.html" with field=form.code %}
         {% include "_field.html" with field=form.status %}
         {% include "_field.html" with field=form.title wide=True %}
+        <p class="warn-note wide" id="combo-title-warning"{% if not form.title.value or title_ok %} hidden{% endif %}>The title doesn't say Kit, Pack or Combo. Buyers may not see it's several items.</p>
         {% include "_field.html" with field=form.image_url wide=True %}
         {% include "_field.html" with field=form.list_price %}
         {% include "_field.html" with field=form.currency %}
@@ -154,6 +155,15 @@
         box.addEventListener("input", suggest);
         box.addEventListener("click", function (event) { if (event.target.closest(".attr-remove")) setTimeout(suggest); });
         suggest();
+
+        // Kit, Pack or Combo in the title is advised, not required (catalog.models.COMBO_WORDS).
+        var title = document.getElementById("id_title");
+        var titleWarning = document.getElementById("combo-title-warning");
+        function checkTitle() {
+          var text = (title.value || "").toLowerCase();
+          titleWarning.hidden = !text.trim() || /kit|pack|combo/.test(text);
+        }
+        if (title && titleWarning) title.addEventListener("input", checkTitle);
       })();
     </script>
   {% endif %}

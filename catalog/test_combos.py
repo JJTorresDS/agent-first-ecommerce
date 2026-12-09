@@ -28,11 +28,10 @@ class ComboModelTests(TestCase):
         with self.assertRaises(ValidationError):
             row.save()
 
-    def test_the_title_says_kit_pack_or_combo(self):
-        with self.assertRaises(ValidationError):
-            combo(self.organization, title="Perfume 885 x2")
+    def test_kit_pack_or_combo_in_the_title_is_advised_not_required(self):
+        self.assertFalse(combo(self.organization, title="Perfume 885 x2").title_says_combo)
         for title in ("Pack 3 perfumes", "COMBO verano", "kit regalo"):
-            combo(self.organization, code=title.split()[0].upper()[:4] + "1", title=title)
+            self.assertTrue(combo(self.organization, code=title.split()[0].upper()[:4] + "1", title=title).title_says_combo)
 
     def test_can_make_follows_the_scarcest_component(self):
         row = combo(self.organization)
@@ -95,8 +94,17 @@ class ComboPageTests(TestCase):
         self.assertContains(self.post(combo_sku=[self.first.sku], combo_quantity=["1"]), "at least 2 units")
         self.assertContains(self.post(combo_sku=["NOPE-1", self.first.sku]), "NOPE-1: no product in the catalog has this SKU.")
         self.assertContains(self.post(combo_quantity=["0", "1"]), "the quantity must be 1 to 100")
-        self.assertContains(self.post(title="Perfumes 885"), "Kit, Pack or Combo")
         self.assertFalse(Combo.objects.exists())
+
+    def test_a_title_without_kit_pack_or_combo_saves_with_a_warning(self):
+        self.post(title="Set X 2 Perfumes 885")
+        row = Combo.objects.get()
+        self.assertEqual(row.title, "Set X 2 Perfumes 885")
+        page = self.client.get(f"/catalog/combos/{row.pk}/")
+        self.assertContains(page, 'id="combo-title-warning">The title')
+        row.title = "Kit Perfumes 885"
+        row.save()
+        self.assertContains(self.client.get(f"/catalog/combos/{row.pk}/"), 'id="combo-title-warning" hidden>')
 
     def test_another_organizations_product_cant_be_a_component(self):
         other = Organization.objects.create(name="Other")

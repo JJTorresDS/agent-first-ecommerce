@@ -41,6 +41,7 @@ from .models import (
     ProductModel,
     RootCategory,
     package_missing,
+    title_says_combo,
 )
 from .validators import validate_attributes
 
@@ -544,6 +545,7 @@ def combo_edit(request, pk=None):
             "ai": can_edit and ai_enabled(),
             "saved": request.GET.get("saved") == "1",
             "can_edit": can_edit,
+            "title_ok": title_says_combo(form["title"].value()),
             "delete": deletion.card(
                 "This combo",
                 combo_blocked(combo),

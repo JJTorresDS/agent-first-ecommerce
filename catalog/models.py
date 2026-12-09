@@ -454,6 +454,10 @@ class ProductImage(TenantModel):
 COMBO_WORDS = ("kit", "pack", "combo")
 
 
+def title_says_combo(title):
+    return any(word in (title or "").lower() for word in COMBO_WORDS)
+
+
 class Combo(TenantModel):
     """Several catalog products sold together as one listing (a Kit, Pack or Combo).
 
@@ -523,8 +527,6 @@ class Combo(TenantModel):
 
     def clean(self):
         self._fill()
-        if not any(word in (self.title or "").lower() for word in COMBO_WORDS):
-            raise ValidationError({"title": "Say Kit, Pack or Combo in the title, so buyers know it's several items."})
         if self.organization_id and MasterProduct.objects.filter(organization_id=self.organization_id, sku=self.sku).exists():
             raise ValidationError({"code": "A product already has this SKU."})
         super().clean()
@@ -532,6 +534,11 @@ class Combo(TenantModel):
     def save(self, *args, **kwargs):
         self._fill()
         super().save(*args, **kwargs)
+
+    @property
+    def title_says_combo(self):
+        """Kit, Pack or Combo in the title tells buyers it's several items. A warning, not a rule."""
+        return title_says_combo(self.title)
 
     @property
     def gtin(self):
