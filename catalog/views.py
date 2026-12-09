@@ -245,7 +245,9 @@ def ai_suggest(request, kind):
             if not lines:
                 message = "Add the products first."
             else:
-                values["description"] = write_combo_description(name, lines, post.get("ai_extra"))
+                values["description"] = write_combo_description(
+                    name, lines, post.get("ai_extra"), current=post.get("description")
+                )
         elif kind == "description":
             values["description"] = write_description(name, brand_name, attributes, post.get("ai_extra"))
         else:

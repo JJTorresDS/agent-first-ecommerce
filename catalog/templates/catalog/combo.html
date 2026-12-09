@@ -28,10 +28,10 @@
         {% if ai %}
           <div class="wide ai-row">
             <input type="text" name="ai_extra" class="ai-extra" maxlength="500" aria-label="Extra for the AI (optional)" placeholder="Extra for the AI (optional). Ej.: Regalo ideal para el Día de la Madre; listo para regalar.">
-            <button type="button" class="ai-button" aria-label="Write the description with AI from the products' own descriptions"
+            <button type="button" class="ai-button" id="combo-ai" aria-label="Write the description with AI from the products' own descriptions"
               hx-post="{% url 'catalog_ai' 'combo_description' %}" hx-include="#combo-form" hx-swap="none" hx-sync="this:drop"
               data-ai-note="ai-note" data-ai-map='{"description": "id_description"}'>
-              <span class="spinner htmx-indicator" aria-hidden="true"></span><span aria-hidden="true">✨</span> Write with AI
+              <span class="spinner htmx-indicator" aria-hidden="true"></span><span aria-hidden="true">✨</span> <span id="combo-ai-label">{% if form.description.value %}Rewrite{% else %}Write{% endif %} with AI</span>
             </button>
             <p class="muted" id="ai-note" hidden></p>
           </div>
@@ -164,6 +164,12 @@
           titleWarning.hidden = !text.trim() || /kit|pack|combo/.test(text);
         }
         if (title && titleWarning) title.addEventListener("input", checkTitle);
+
+        // The AI button rewrites what's in the description box, or writes one when it's empty.
+        var description = document.getElementById("id_description");
+        var aiLabel = document.getElementById("combo-ai-label");
+        function labelAi() { aiLabel.textContent = (description.value.trim() ? "Rewrite" : "Write") + " with AI"; }
+        if (description && aiLabel) { description.addEventListener("input", labelAi); document.body.addEventListener("ai-suggested", labelAi); }
       })();
     </script>
   {% endif %}

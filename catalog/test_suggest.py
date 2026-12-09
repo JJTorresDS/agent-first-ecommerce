@@ -207,6 +207,18 @@ class ComboSuggestionTests(TestCase):
         self.client.force_login(member(self.organization, role=Membership.Role.CONTRIBUTOR, username="bea"))
         self.assertEqual(self.client.post("/catalog/ai/combo_description/", {}).status_code, 403)
 
+    def test_the_description_in_the_box_is_rewritten_with_every_product(self):
+        fake = FakeMistral({"description": "Este dúo…\n\nCaracterísticas principales:\n• Aroma 1: …"})
+        lines = {"title": "Kit", "combo_sku": [self.first.sku, self.second.sku], "combo_quantity": ["1", "1"]}
+        with patch("vimple.ai.urlopen", side_effect=fake):
+            self.client.post("/catalog/ai/combo_description/", {**lines, "description": "  Mi texto viejo  "})
+            self.client.post("/catalog/ai/combo_description/", {**lines, "description": " "})
+        rewrite, fresh = (json.loads(asked["messages"][1]["content"]) for asked in fake.asked)
+        self.assertEqual(rewrite["current_description"], "Mi texto viejo")
+        self.assertEqual(len(rewrite["products"]), 2)
+        self.assertNotIn("current_description", fresh)
+        self.assertIn("Características principales", fake.asked[0]["messages"][0]["content"])
+
     def test_the_sellers_extra_words_reach_the_prompt_trimmed_and_only_when_given(self):
         fake = FakeMistral({"description": "Regalo para mamá."})
         lines = {"title": "Kit", "combo_sku": [self.first.sku], "combo_quantity": ["2"]}

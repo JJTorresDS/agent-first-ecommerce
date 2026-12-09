@@ -172,16 +172,32 @@ def fill_attributes(name, brand, attributes, missing):
 
 COMBO_DESCRIPTION_PROMPT = (
     "You write Mercado Libre descriptions in Spanish (Argentina) for a kit the seller sells as one listing.\n"
-    "You get the kit's title and each product in it: how many, its title, brand, its own description and "
-    "attributes. Write 1 to 3 short plain-text paragraphs: say what the kit contains (with quantities), then "
-    "what each product is, using only facts from the given descriptions and attributes. Don't invent "
-    "features, don't mention prices, shipping, warranties, other sellers or stores, no emojis, no ALL CAPS.\n"
+    "You get the kit's title, each product in it (how many, its title, brand, its own description and "
+    "attributes) and, when there is one, current_description: the kit's description as it stands. Rewrite "
+    "it, keeping any true facts it has; facts come only from the products' descriptions and attributes, "
+    "never invented.\n"
+    "Plain text, no markdown, no emojis, no ALL CAPS. Use tú (\"Si buscás\"). Write exactly this shape:\n"
+    "1. Four paragraphs of 2 to 4 sentences, separated by a blank line: (a) what the kit is (how many "
+    "products, for whom, format and size, the brand or line) and its overall character; (b) what the "
+    "products are made of or smell like: name the notes, ingredients or features from the data, and say "
+    "which product has which when they differ; (c) how it performs and when to use it (concentration, "
+    "duration, occasions), only as the data supports; (d) who it suits and a closing line.\n"
+    "2. A blank line, then \"Características principales:\" and one bullet per line starting with \"• \": "
+    "the kit (\"Set x N …\" with the total units), the size of each, the concentration or type, then one "
+    "bullet per distinct product (\"Aroma 1: …\", \"Aroma 2: …\", as many as there are distinct "
+    "products, using the products' own words for each; a product repeated in the kit gets one bullet), "
+    "then occasions and presentation. For products that aren't fragrances, use \"Producto 1: …\".\n"
+    "Don't mention prices, discounts, shipping, warranties, invoices, stock, other sellers or stores: the "
+    "seller adds those separately.\n"
     "Return ONLY a JSON object: {\"description\": \"...\"}."
 )
 
 
-def write_combo_description(title, lines, extra=""):
-    """A kit's description from its products' own data. lines: [(product, quantity)] of one organization."""
+def write_combo_description(title, lines, extra="", current=""):
+    """A kit's description from its products' own data. lines: [(product, quantity)] of one organization.
+
+    current is the description in the form, rewritten rather than ignored.
+    """
     components = []
     for product, quantity in lines:
         model = product.product_model
@@ -194,9 +210,15 @@ def write_combo_description(title, lines, extra=""):
                 "attributes": product.attributes or {},
             }
         )
+    current = (current or "").strip()[:5000]
     answer = ai.complete_json(
         COMBO_DESCRIPTION_PROMPT + SELLER_NOTES,
-        {"kit_title": (title or "")[:200], "products": components, **_notes(extra)},
+        {
+            "kit_title": (title or "")[:200],
+            "products": components,
+            **({"current_description": current} if current else {}),
+            **_notes(extra),
+        },
     )
     return str(answer.get("description") or "").strip()[:5000]
 
