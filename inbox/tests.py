@@ -100,3 +100,79 @@ class ThreadWriteTests(TestCase):
         # Stored again by the background re-read: still one row.
         remember_reply(conversation, "Hola", timezone.now(), "msg-real")
         self.assertEqual(conversation.messages.filter(external_id="msg-real").count(), 1)
+
+
+class MarkReadTests(TestCase):
+    """Marking a chat read is Vimple's own state: a sync keeps it, a new buyer message undoes it."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        from accounts.models import create_owned_organization, ensure_profile
+
+        User = get_user_model()
+        self.user = User.objects.create_user("ada", email="ada@example.com")
+        self.organization = create_owned_organization(self.user, "Molihaus")
+        ensure_profile(self.user, self.organization)
+        stranger = User.objects.create_user("eve", email="eve@example.com")
+        self.other = create_owned_organization(stranger, "Not mine")
+        self.messages = bubbles(4)
+        self.chat = project(self.organization, self.messages)
+        self.theirs = project(self.other, self.messages)
+        self.client.force_login(self.user)
+
+    def waiting(self):
+        from inbox.unread import unread_by_organization
+
+        return unread_by_organization(self.user).get(self.organization.pk, 0)
+
+    def test_mark_read_survives_a_sync_until_the_buyer_writes_again(self):
+        self.assertEqual(self.waiting(), 1)
+        response = self.client.post(f"/inbox/{self.chat.pk}/read/")
+        self.assertEqual(response.status_code, 302)
+        self.chat.refresh_from_db()
+        self.assertFalse(self.chat.is_waiting)
+        # The channel still says a reply is due, so the composer stays.
+        self.assertTrue(self.chat.needs_reply)
+        self.assertEqual(self.waiting(), 0)
+        project(self.organization, self.messages)
+        self.assertEqual(self.waiting(), 0)
+        later = timezone.now() + timedelta(minutes=5)
+        self.messages.append({"external_id": "new", "direction": "inbound", "body": "Hola?", "sent_at": later})
+        project(self.organization, self.messages)
+        self.assertEqual(self.waiting(), 1)
+
+    def test_mark_unread_brings_it_back(self):
+        self.client.post(f"/inbox/{self.chat.pk}/read/")
+        self.client.post(f"/inbox/{self.chat.pk}/unread/")
+        self.assertEqual(self.waiting(), 1)
+
+    def test_htmx_answers_the_thread_with_the_row(self):
+        response = self.client.post(
+            f"/inbox/{self.chat.pk}/read/?conversation={self.chat.pk}", HTTP_HX_REQUEST="true"
+        )
+        self.assertContains(response, 'id="thread"')
+        self.assertContains(response, "Mark as unread")
+        self.assertNotContains(response, 'class="open-dot"')
+
+    def test_mark_all_read_covers_this_organization_only(self):
+        project(self.organization, self.messages, external_id="second")
+        self.assertEqual(self.waiting(), 2)
+        self.client.post("/inbox/read-all/")
+        self.assertEqual(self.waiting(), 0)
+        self.theirs.refresh_from_db()
+        self.assertTrue(self.theirs.is_waiting)
+
+    def test_another_organizations_chat_is_not_found(self):
+        response = self.client.post(f"/inbox/{self.theirs.pk}/read/")
+        self.assertEqual(response.status_code, 404)
+        self.theirs.refresh_from_db()
+        self.assertIsNone(self.theirs.read_at)
+
+    def test_a_read_chat_sorts_with_the_rest(self):
+        project(self.organization, self.messages, external_id="second")
+        self.client.post(f"/inbox/{self.chat.pk}/read/")
+        page = self.client.get("/inbox/").content.decode()
+        second = Conversation.objects.get(organization=self.organization, external_id="second")
+        self.assertLess(page.index(f"conversation-{second.pk}"), page.index(f"conversation-{self.chat.pk}"))
+        self.assertContains(self.client.get("/inbox/"), "Mark all as read")

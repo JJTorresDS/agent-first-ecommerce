@@ -1,6 +1,6 @@
 from django.db.models import Count, Max, Q
 
-from .models import Conversation, Message
+from .models import Conversation, Message, waiting_q
 
 
 def waiting_counts(user):
@@ -11,7 +11,7 @@ def waiting_counts(user):
     if not getattr(user, "is_authenticated", False):
         return {}
     rows = (
-        Conversation.objects.filter(organization__memberships__user=user, needs_reply=True)
+        Conversation.objects.filter(waiting_q(), organization__memberships__user=user)
         .values("organization_id", "channel")
         .annotate(count=Count("pk", distinct=True))
     )

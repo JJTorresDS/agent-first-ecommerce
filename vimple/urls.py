@@ -18,7 +18,7 @@ from accounts.views import (
     profile_unread,
     set_app_access,
 )
-from inbox.views import inbox, inbox_reply
+from inbox.views import inbox, inbox_mark_all_read, inbox_mark_read, inbox_mark_unread, inbox_reply
 from meli.draft_views import (
     meli_combo_actions,
     meli_draft,
@@ -148,6 +148,9 @@ urlpatterns = [
     path("support/", include("support.urls")),
     path("inbox/", inbox, name="inbox"),
     path("inbox/<uuid:conversation_id>/reply/", inbox_reply, name="inbox_reply"),
+    path("inbox/<uuid:conversation_id>/read/", inbox_mark_read, name="inbox_mark_read"),
+    path("inbox/<uuid:conversation_id>/unread/", inbox_mark_unread, name="inbox_mark_unread"),
+    path("inbox/read-all/", inbox_mark_all_read, name="inbox_mark_all_read"),
     path("meli/", mercadolibre_settings, name="mercadolibre_settings"),
     path("meli/claims/", mercadolibre_claims, name="mercadolibre_claims"),
     path("meli/questions/", mercadolibre_questions, name="mercadolibre_questions"),

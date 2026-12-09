@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import BooleanField, ExpressionWrapper, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from accounts.models import membership_for
 
 from .channels import can_send, list_actions, reply_limit_for
-from .models import Conversation, Message
+from .models import Conversation, Message, waiting_q
 from .services import inbox_changed
 
 
@@ -129,7 +129,7 @@ def _list_version(rows, context):
     """A fingerprint of what the list poll shows, so an unchanged poll can answer 204."""
     selected = context["selected"]
     parts = [str(selected.pk) if selected else ""]
-    parts += [f"{row.pk}:{row.updated_at.isoformat()}:{row.needs_reply}:{row.preview}" for row in rows]
+    parts += [f"{row.pk}:{row.updated_at.isoformat()}:{row.is_waiting}:{row.preview}" for row in rows]
     parts += [f"{message.pk}:{message.updated_at.isoformat()}" for message in context["messages"]]
     parts += [
         str(context[key])
@@ -205,12 +205,15 @@ def inbox(request):
     if not show_older:
         cutoff = timezone.now() - timedelta(days=7)
         conversations = conversations.filter(
-            Q(needs_reply=True)
+            waiting_q()
             | Q(last_message_at__gte=cutoff)
             | Q(last_message_at__isnull=True, created_at__gte=cutoff)
         )
-    conversations = conversations.order_by(
-        "-needs_reply",
+    # Waiting chats first; one marked read sorts with the rest.
+    conversations = conversations.annotate(
+        waiting=ExpressionWrapper(waiting_q(), output_field=BooleanField())
+    ).order_by(
+        "-waiting",
         "-last_message_at",
         "-created_at",
     )
@@ -244,6 +247,7 @@ def inbox(request):
             return HttpResponse(status=204)
         return render(request, "inbox/_list.html", context)
     context["list_actions"] = list_actions(organization)
+    context["any_waiting"] = any(row.waiting for row in rows)
     context.update(_sync_flags(organization, request.GET.get("sync") or ""))
     return render(request, "inbox/inbox.html", context)
 
@@ -274,3 +278,49 @@ def inbox_reply(request, conversation_id):
         pk=conversation_id,
     )
     return send_and_redirect(request, conversation)
+
+
+def _mark(request, conversation_id, read):
+    membership = membership_for(request.user)
+    if membership is None:
+        return redirect("organization_setup")
+    organization = membership.organization
+    conversation = get_object_or_404(Conversation, organization=organization, pk=conversation_id)
+    if read:
+        # Up to the newest message, even if its time is ahead of ours: only a later one makes it wait again.
+        now = timezone.now()
+        conversation.read_at = max(now, conversation.last_message_at or now)
+    else:
+        conversation.read_at = None
+    conversation.save(update_fields=["read_at", "updated_at"])
+    inbox_changed(organization.pk)
+    if request.headers.get("HX-Request") == "true":
+        return _render_thread(request, conversation)
+    return redirect(inbox_location(conversation=conversation))
+
+
+@login_required
+@require_POST
+def inbox_mark_read(request, conversation_id):
+    """Only Vimple's waiting state changes; Mercado Libre and the buyer see nothing."""
+    return _mark(request, conversation_id, read=True)
+
+
+@login_required
+@require_POST
+def inbox_mark_unread(request, conversation_id):
+    return _mark(request, conversation_id, read=False)
+
+
+@login_required
+@require_POST
+def inbox_mark_all_read(request):
+    membership = membership_for(request.user)
+    if membership is None:
+        return redirect("organization_setup")
+    organization = membership.organization
+    now = timezone.now()
+    # One UPDATE. A message newer than now makes its chat wait again.
+    Conversation.objects.filter(waiting_q(), organization=organization).update(read_at=now, updated_at=now)
+    inbox_changed(organization.pk)
+    return redirect("inbox")

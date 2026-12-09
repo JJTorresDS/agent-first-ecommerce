@@ -268,6 +268,12 @@
         <button class="primary" type="submit">{{ action.label }}</button>
       </form>
     {% endfor %}
+    {% if any_waiting %}
+      <form class="sync" method="post" action="{% url 'inbox_mark_all_read' %}">
+        {% csrf_token %}
+        <button type="submit">Mark all as read</button>
+      </form>
+    {% endif %}
     <p class="muted">
       {% if show_older %}
         <a href="{% querystring since=None conversation=None reply=None sync=None %}" hx-get="{% querystring since=None conversation=None reply=None sync=None %}" hx-target="#chat-list" hx-select="#chat-list" hx-swap="outerHTML" hx-push-url="true" hx-on:click="var inbox = document.getElementById('inbox'); if (inbox) { inbox.removeAttribute('data-open'); }">Last 7 days</a>

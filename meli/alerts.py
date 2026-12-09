@@ -1,15 +1,15 @@
 from django.urls import reverse
 
-from inbox.models import Channel, Conversation
+from inbox.models import Channel, Conversation, waiting_q
 
 
 def unanswered_count(organization):
     if organization is None:
         return 0
     return Conversation.objects.filter(
+        waiting_q(),
         organization=organization,
         channel=Channel.MELI_ITEM_QUESTIONS,
-        needs_reply=True,
     ).count()
 
 
@@ -17,9 +17,9 @@ def postsale_count(organization):
     if organization is None:
         return 0
     return Conversation.objects.filter(
+        waiting_q(),
         organization=organization,
         channel=Channel.MELI_POSTSALES,
-        needs_reply=True,
     ).count()
 
 

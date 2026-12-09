@@ -7,7 +7,19 @@
       {{ selected.title }}
     {% endif %}
   </h1>
-  <p class="channel">{{ selected.channel }}</p>
+  <div class="thread-meta">
+    <p class="channel">{{ selected.channel }}</p>
+    {% if selected.is_waiting %}
+      {% url 'inbox_mark_read' selected.id as mark_url %}
+    {% else %}
+      {% url 'inbox_mark_unread' selected.id as mark_url %}
+    {% endif %}
+    {# ?conversation= lets the inbox drop the answer if another chat was opened meanwhile. #}
+    <form class="mark-read" method="post" action="{{ mark_url }}" hx-post="{{ mark_url }}?conversation={{ selected.id }}" hx-target="#thread" hx-swap="outerHTML settle:0s swap:0s">
+      {% csrf_token %}
+      <button type="submit" class="link-button" title="{% if selected.is_waiting %}Only in Vimple: Mercado Libre and the buyer aren't told{% else %}Show it as waiting again{% endif %}">{% if selected.is_waiting %}Mark as read{% else %}Mark as unread{% endif %}</button>
+    </form>
+  </div>
   {% with newest=messages|last %}
   <div id="bubbles" data-last="{{ newest.external_id|default:'' }}" data-count="{{ messages|length }}">
     {% for message in messages %}
