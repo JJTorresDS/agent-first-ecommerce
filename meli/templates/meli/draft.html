@@ -121,7 +121,8 @@
     </form>
   </section>
   {% if ready_missing %}{% include "meli/_ready_dialog.html" %}{% endif %}
-  {% if package_fix %}
+  {% comment %}Not only when package_fix: the #draft-state poll can bring the Change package button after the page loaded.{% endcomment %}
+  {% if can_edit and not draft.fast %}
     <dialog class="modal" id="package-dialog" aria-labelledby="package-dialog-title"><div id="package-dialog-body"></div></dialog>
     <script>
       // Change package: its form loads into the dialog, which opens; a save redirects to the checked draft.

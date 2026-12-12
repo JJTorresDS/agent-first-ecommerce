@@ -186,6 +186,15 @@ class AiFixTests(DraftTestCase):
         asked = json.loads(fake.asked[0]["messages"][1]["content"])
         self.assertEqual(asked["seller_note"], "Boxed it weighs 380 g")
 
+    def test_the_package_dialog_is_there_before_the_check_refuses(self):
+        # The #draft-state poll brings the button after the page loaded; its dialog must already be there.
+        ListingDraft.objects.filter(pk=self.refused.pk).update(
+            status=ListingDraft.Status.CHECKING, error="", error_details={}
+        )
+        page = self.client.get(f"/catalog/meli/new/{self.refused.pk}/")
+        self.assertNotContains(page, "Change package size and weight")
+        self.assertContains(page, 'id="package-dialog-body"')
+
     def test_change_package_saves_to_the_product_and_checks_again(self):
         self.meli.product_package = []
         page = self.client.get(f"/catalog/meli/new/{self.refused.pk}/")
