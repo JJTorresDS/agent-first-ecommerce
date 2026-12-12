@@ -30,7 +30,7 @@ from vimple import deletion
 from vimple.ai import enabled as ai_enabled
 
 from .deletion import code_blocked, combo_blocked, model_blocked, product_blocked, unlinked
-from .images import set_images
+from .images import clean_urls, set_images
 from .models import (
     Brand,
     Category,
@@ -171,6 +171,7 @@ def model_edit(request, pk=None):
             "added": request.GET.get("added") or "",
             "can_edit": can_edit,
             "delete": deletion.card("This model", model_blocked(model)) if can_edit and model else None,
+            "ai": can_edit and ai_enabled(),
             "active_tab": "models",
             "codes": _codes(organization),
             "code_dialogs": [_code_dialog(organization, kind) for kind in _KINDS] if can_edit else [],
@@ -249,7 +250,15 @@ def ai_suggest(request, kind):
                     name, lines, post.get("ai_extra"), current=post.get("description")
                 )
         elif kind == "description":
-            values["description"] = write_description(name, brand_name, attributes, post.get("ai_extra"))
+            model = ProductModel.objects.filter(organization=organization, pk=_int(post.get("ai_model"))).first()
+            if model is not None and not attributes:
+                # The model page has no attribute rows: its variants' attributes, first value of each key.
+                for variant in model.products.filter(organization=organization).order_by("sku"):
+                    for key, value in (variant.attributes or {}).items():
+                        attributes.setdefault(key, value)
+            values["description"] = write_description(
+                name, brand_name, attributes, post.get("ai_extra"), current=post.get("description") if model else ""
+            )
         else:
             values = suggest_codes(
                 organization, name, brand_name, attributes, category_path=(post.get("meli_category_path") or "")[:500]
@@ -347,17 +356,32 @@ def product_detail(request, pk):
         else:
             return redirect(f"{reverse('catalog_product', args=[product.pk])}?saved=1")
     elif request.method == "POST":
-        form = ProductForm(request.POST, instance=product)
-        submitted = attributes_from(request.POST)
+        # Save all changes: listing, package, attributes and pictures in one POST, all or nothing.
+        data = request.POST.copy()
+        urls = None
+        if "pictures" in data:
+            pictures_text = data.get("pictures") or ""
+            try:
+                urls = clean_urls(pictures_text.splitlines())
+            except ValidationError as error:
+                pictures_error = " ".join(error.messages)
+            else:
+                # The first picture is the main one; the page has no separate box for it.
+                data["image_url"] = urls[0] if urls else product.image_url
+        form = ProductForm(data, instance=product)
+        submitted = attributes_from(data)
         attributes = attribute_rows(submitted)
         try:
             validate_attributes(submitted)
         except ValidationError as error:
             attributes_error = " ".join(error.messages)
-        if form.is_valid() and not attributes_error:
-            saved = form.save(commit=False)
-            saved.attributes = submitted
-            saved.save()
+        if form.is_valid() and not attributes_error and not pictures_error:
+            with transaction.atomic():
+                saved = form.save(commit=False)
+                saved.attributes = submitted
+                saved.save()
+                if urls is not None:
+                    set_images(saved, urls)
             return redirect(f"{reverse('catalog_product', args=[product.pk])}?saved=1")
     listings = product.meli_listings.filter(organization=organization).order_by("status", "item_id")
     can_see_costs = user_can_open(request.user, AppAccess.App.PURCHASING)

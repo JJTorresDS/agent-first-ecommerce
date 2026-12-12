@@ -121,6 +121,19 @@
     </form>
   </section>
   {% if ready_missing %}{% include "meli/_ready_dialog.html" %}{% endif %}
+  {% if package_fix %}
+    <dialog class="modal" id="package-dialog" aria-labelledby="package-dialog-title"><div id="package-dialog-body"></div></dialog>
+    <script>
+      // Change package: its form loads into the dialog, which opens; a save redirects to the checked draft.
+      document.body.addEventListener("htmx:afterSwap", function (event) {
+        if (event.detail.target.id !== "package-dialog-body") return;
+        var dialog = document.getElementById("package-dialog");
+        if (!dialog.open) dialog.showModal();
+        var first = dialog.querySelector("input:not([type=hidden])");
+        if (first) first.focus();
+      });
+    </script>
+  {% endif %}
   {% if can_edit %}
     <dialog class="modal delete-dialog" id="delete-dialog" aria-labelledby="delete-dialog-title">
       <h2 id="delete-dialog-title">Delete draft #{{ draft.pk }}?</h2>

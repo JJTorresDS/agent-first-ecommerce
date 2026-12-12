@@ -71,7 +71,7 @@ class AiFixTests(DraftTestCase):
         listed = self.client.get("/catalog/meli/new/")
         self.assertContains(listed, f'href="/catalog/meli/new/{self.refused.pk}/#ai-fix"')
         page = self.client.get(f"/catalog/meli/new/{self.refused.pk}/")
-        self.assertContains(page, "AI fix")
+        self.assertContains(page, "Fix it (by hand or with AI)")
         self.assertContains(page, "Suggest a fix")
         validated = len(self.meli.validated)
         response, fake = self.suggest(self.suggestion(attributes={"SELLER_PACKAGE_WEIGHT": "450 g"}))
@@ -167,9 +167,78 @@ class AiFixTests(DraftTestCase):
         self.assertEqual(self.client.post(f"/catalog/meli/new/{self.refused.pk}/fix/remove/").status_code, 404)
 
     @override_settings(MISTRAL_API_KEY="")
-    def test_no_key_no_ai_fix(self):
-        self.assertNotContains(self.client.get(f"/catalog/meli/new/{self.refused.pk}/"), "Suggest a fix")
-        self.assertNotContains(self.client.get("/catalog/meli/new/"), "#ai-fix")
+    def test_no_key_the_body_is_still_edited_by_hand(self):
+        page = self.client.get(f"/catalog/meli/new/{self.refused.pk}/")
+        self.assertNotContains(page, "Suggest a fix")
+        self.assertContains(page, "Edit what was sent")
+        self.assertContains(page, "SELLER_PACKAGE_WEIGHT")
+        self.assertContains(self.client.get("/catalog/meli/new/"), "#ai-fix")
+        self.assertEqual(self.client.post(f"/catalog/meli/new/{self.refused.pk}/fix/").status_code, 400)
+        response = self.apply(self.suggestion(attributes={"SELLER_PACKAGE_WEIGHT": "450 g"})["body"])
+        self.assertEqual(response.status_code, 204)
+        values = {a["id"]: a.get("value_name") for a in self.meli.validated[-1]["attributes"]}
+        self.assertEqual(values["SELLER_PACKAGE_WEIGHT"], "450 g")
+
+    def test_the_seller_can_tell_the_ai_what_it_cant_read(self):
+        fake = FakeMistral(self.suggestion(attributes={"SELLER_PACKAGE_WEIGHT": "380 g"}))
+        with patch("vimple.ai.urlopen", side_effect=fake):
+            self.client.post(f"/catalog/meli/new/{self.refused.pk}/fix/", {"ai_note": "Boxed it weighs 380 g"})
+        asked = json.loads(fake.asked[0]["messages"][1]["content"])
+        self.assertEqual(asked["seller_note"], "Boxed it weighs 380 g")
+
+    def test_change_package_saves_to_the_product_and_checks_again(self):
+        self.meli.product_package = []
+        page = self.client.get(f"/catalog/meli/new/{self.refused.pk}/")
+        self.assertContains(page, "Change package size and weight")
+        self.suggest(self.suggestion(attributes={"SELLER_PACKAGE_WEIGHT": "450 g"}))
+        form = self.client.get(f"/catalog/meli/new/{self.refused.pk}/package/")
+        self.assertContains(form, 'value="450"')
+        self.assertContains(form, "AI guess")
+        missing = self.client.post(f"/catalog/meli/new/{self.refused.pk}/package/", {"weight_g": "500"})
+        self.assertEqual(missing.status_code, 200)
+        self.assertEqual(self.draft().status, ListingDraft.Status.NEEDS_FIX)
+        response = self.client.post(
+            f"/catalog/meli/new/{self.refused.pk}/package/",
+            {"weight_g": "500", "length_cm": "20", "width_cm": "9", "height_cm": "9"},
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Redirect"], f"/catalog/meli/new/{self.refused.pk}/")
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.weight_g, self.product.length_cm), (500, Decimal("20.0")))
+        draft = self.draft()
+        self.assertEqual(draft.status, ListingDraft.Status.READY, draft.error)
+        values = {a["id"]: a.get("value_name") for a in self.meli.validated[-1]["attributes"]}
+        self.assertEqual((values["SELLER_PACKAGE_WEIGHT"], values["SELLER_PACKAGE_LENGTH"]), ("500 g", "20 cm"))
+
+    def test_change_package_replaces_an_applied_package_fix(self):
+        self.meli.product_package = []
+        self.meli.refuse = "The packaging attributes are too small"
+        self.apply(self.suggestion(attributes={"SELLER_PACKAGE_WEIGHT": "450 g"})["body"])
+        self.meli.refuse = ""
+        self.assertIn("SELLER_PACKAGE_WEIGHT", self.draft().overrides["attributes"])
+        self.client.post(
+            f"/catalog/meli/new/{self.refused.pk}/package/",
+            {"weight_g": "520", "length_cm": "20", "width_cm": "9", "height_cm": "9"},
+        )
+        self.assertNotIn("attributes", self.draft().overrides)
+        values = {a["id"]: a.get("value_name") for a in self.meli.validated[-1]["attributes"]}
+        self.assertEqual(values["SELLER_PACKAGE_WEIGHT"], "520 g")
+
+    def test_change_package_only_for_a_package_refusal_and_its_own_editors(self):
+        package = {"weight_g": "500", "length_cm": "20", "width_cm": "9", "height_cm": "9"}
+        self.client.force_login(member(self.organization, role=Membership.Role.CONTRIBUTOR, username="bea"))
+        self.assertEqual(self.client.post(f"/catalog/meli/new/{self.refused.pk}/package/", package).status_code, 403)
+        other = shared_seller("Other", user_id="999")
+        self.client.force_login(member(other, username="cy"))
+        self.assertEqual(self.client.post(f"/catalog/meli/new/{self.refused.pk}/package/", package).status_code, 404)
+        self.assertNotEqual(MasterProduct.objects.get(pk=self.product.pk).weight_g, 500)
+        self.client.force_login(self.owner)
+        ListingDraft.objects.filter(pk=self.refused.pk).update(error="Title too long")
+        details = self.draft().error_details
+        details["response"] = {"message": "Title too long", "cause": []}
+        ListingDraft.objects.filter(pk=self.refused.pk).update(error_details=details)
+        self.assertNotContains(self.client.get(f"/catalog/meli/new/{self.refused.pk}/"), "Change package size")
+        self.assertEqual(self.client.get(f"/catalog/meli/new/{self.refused.pk}/package/").status_code, 400)
 
 
 class OverrideTests(DraftTestCase):

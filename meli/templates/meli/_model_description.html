@@ -1,0 +1,16 @@
+{# The model page's description tools: a listing linked to this model's variants lends its description. #}
+<div class="ai-row listing-description">
+  {% if items|length == 1 %}
+    <input type="hidden" name="item_id" value="{{ items.0.0 }}" id="listing-description-item">
+  {% else %}
+    <select name="item_id" id="listing-description-item" aria-label="Listing to take the description from">
+      {% for item_id, title, status in items %}
+        <option value="{{ item_id }}">{{ item_id }} · {{ title|truncatechars:50 }}{% if status != "active" %} ({{ status }}){% endif %}</option>
+      {% endfor %}
+    </select>
+  {% endif %}
+  <button type="button" class="ai-button" hx-post="{% url 'meli_model_description' model.pk %}" hx-include="#model-form" hx-swap="none" hx-sync="this:drop"
+    data-ai-note="ai-description-note" data-ai-map='{"description": "id_description"}'>
+    <span class="spinner htmx-indicator" aria-hidden="true"></span>Use {% if items|length == 1 %}{{ items.0.0 }}'s{% else %}its{% endif %} description from Mercado Libre
+  </button>
+</div>

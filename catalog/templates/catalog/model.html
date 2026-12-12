@@ -32,6 +32,22 @@
         {% include "_field.html" with field=form.meli_category_id %}
         <div class="category-loader" hx-get="{% url 'meli_categories' %}" hx-trigger="load, input changed delay:600ms from:#id_name, input changed delay:600ms from:#id_family_name, change from:#id_meli_category_id" hx-include="#id_name, #id_family_name, #id_meli_category_id" hx-target="this" hx-swap="innerHTML"></div>
         {% include "_field.html" with field=form.description wide=True %}
+        {% if ai or model %}
+          <div class="wide description-tools">
+            {% if ai %}
+              <div class="ai-row">
+                {% if model %}<input type="hidden" name="ai_model" value="{{ model.pk }}">{% endif %}
+                <input type="text" name="ai_extra" class="ai-extra" maxlength="500" aria-label="Extra for the AI (optional)" placeholder="Extra for the AI (optional). Ej.: Regalo ideal para el Día de la Madre; listo para regalar.">
+                <button type="button" class="ai-button" hx-post="{% url 'catalog_ai' 'description' %}" hx-include="#model-form" hx-swap="none" hx-sync="this:drop"
+                  data-ai-note="ai-description-note" data-ai-map='{"description": "id_description"}'>
+                  <span class="spinner htmx-indicator" aria-hidden="true"></span><span aria-hidden="true">✨</span> {% if form.description.value %}Rewrite{% else %}Write{% endif %} with AI
+                </button>
+              </div>
+            {% endif %}
+            {% if model %}<div hx-get="{% url 'meli_model_description' model.pk %}" hx-trigger="load" hx-swap="outerHTML"></div>{% endif %}
+            <p class="muted" id="ai-description-note" hidden></p>
+          </div>
+        {% endif %}
         {% include "_field.html" with field=form.condition %}
         {% include "_field.html" with field=form.code %}
         <div class="actions wide">

@@ -231,3 +231,72 @@ class ComboSuggestionTests(TestCase):
         self.assertEqual(len(first["seller_notes"]), 500)
         self.assertNotIn("seller_notes", second)
         self.assertEqual(single["seller_notes"], "Navidad")
+
+
+class SaveAllChangesTests(TestCase):
+    """The product page saves its listing fields and pictures with one button, all or nothing."""
+
+    def setUp(self):
+        self.organization = Organization.objects.create(name="Test Seller")
+        self.item = product(self.organization, variant="30ML", list_price=45000)
+        self.client.force_login(member(self.organization))
+
+    def post(self, **fields):
+        data = {"title": "Only 885 EDP 30 ml", "status": "active", "list_price": "45000", "currency": "ARS"}
+        data.update(fields)
+        return self.client.post(f"/catalog/products/{self.item.pk}/", data)
+
+    def test_fields_and_pictures_save_together_and_the_first_picture_is_the_main_one(self):
+        page = self.client.get(f"/catalog/products/{self.item.pk}/")
+        self.assertContains(page, "Save all changes")
+        self.assertContains(page, 'form="product-form"')
+        self.assertNotContains(page, "Save pictures")
+        response = self.post(title="Renamed", pictures="https://img.example/a.jpg\nhttps://img.example/b.jpg")
+        self.assertRedirects(response, f"/catalog/products/{self.item.pk}/?saved=1")
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.title, "Renamed")
+        self.assertEqual(self.item.image_url, "https://img.example/a.jpg")
+        self.assertEqual(list(self.item.images.values_list("url", flat=True)), ["https://img.example/a.jpg", "https://img.example/b.jpg"])
+
+    def test_a_bad_picture_saves_nothing(self):
+        response = self.post(title="Renamed", pictures="ftp://img.example/a.jpg")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Not a picture URL")
+        self.assertContains(response, "Nothing was saved")
+        self.assertContains(response, "Renamed")
+        self.item.refresh_from_db()
+        self.assertNotEqual(self.item.title, "Renamed")
+        self.assertFalse(self.item.images.exists())
+
+
+@override_settings(MISTRAL_API_KEY="test-key")
+class ModelDescriptionAiTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(name="Test Seller")
+        self.item = product(self.organization, variant="30ML", attributes={"UNIT_VOLUME": "30 mL"})
+        self.model = self.item.product_model
+        self.client.force_login(member(self.organization))
+
+    def test_the_model_page_offers_the_wand_and_rewrites_from_the_variants(self):
+        page = self.client.get(f"/catalog/models/{self.model.pk}/")
+        self.assertContains(page, "with AI")
+        self.assertContains(page, f'name="ai_model" value="{self.model.pk}"')
+        fake = FakeMistral({"description": "Nueva descripción."})
+        with patch("vimple.ai.urlopen", side_effect=fake):
+            response = self.client.post(
+                "/catalog/ai/description/",
+                {"name": "Only 885", "ai_model": str(self.model.pk), "description": "Vieja descripción."},
+            )
+        self.assertEqual(json.loads(response["HX-Trigger"])["ai-suggested"]["values"], {"description": "Nueva descripción."})
+        sent = json.loads(fake.asked[0]["messages"][1]["content"])
+        self.assertEqual(sent["product"]["attributes"], {"UNIT_VOLUME": "30 mL"})
+        self.assertEqual(sent["current_description"], "Vieja descripción.")
+
+    def test_another_organizations_model_lends_nothing(self):
+        theirs = product(Organization.objects.create(name="Other"), variant="X", code="999", attributes={"SECRET": "1"})
+        fake = FakeMistral({"description": "x"})
+        with patch("vimple.ai.urlopen", side_effect=fake):
+            self.client.post("/catalog/ai/description/", {"name": "Only", "ai_model": str(theirs.product_model_id), "description": "Theirs"})
+        sent = json.loads(fake.asked[0]["messages"][1]["content"])
+        self.assertNotIn("SECRET", json.dumps(sent))
+        self.assertNotIn("current_description", sent)

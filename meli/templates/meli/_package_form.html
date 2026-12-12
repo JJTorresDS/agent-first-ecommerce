@@ -1,0 +1,17 @@
+{% comment %}Change package (meli_draft_package): saved to the product or combo, then the draft is checked again. Errors come back as this form.{% endcomment %}
+<h2 id="package-dialog-title">Package of <span class="sku">{{ listed.sku }}</span></h2>
+<p class="muted">As it ships, boxed. Saved to the {% if draft.combo_id %}combo{% else %}product{% endif %}, so its next listings have it too.</p>
+<form class="modal-form" hx-post="{% url 'meli_draft_package' draft.pk %}" hx-target="#package-dialog-body" hx-swap="innerHTML">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+  <fieldset class="form-grid">
+    {% include "_field.html" with field=form.weight_g %}
+    {% include "_field.html" with field=form.length_cm %}
+    {% include "_field.html" with field=form.width_cm %}
+    {% include "_field.html" with field=form.height_cm %}
+  </fieldset>
+  <div class="actions">
+    <button type="button" data-close-dialog>Cancel</button>
+    <button type="submit" class="primary">Save and check</button>
+  </div>
+</form>

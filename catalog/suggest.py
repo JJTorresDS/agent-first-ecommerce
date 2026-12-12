@@ -114,9 +114,21 @@ def suggest_codes(organization, name, brand="", attributes=None, category_path="
     return values
 
 
-def write_description(name, brand="", attributes=None, extra=""):
+CURRENT_DESCRIPTION = (
+    "\ncurrent_description, when given, is the description as it stands: rewrite it, keeping its true facts "
+    "and adding only facts from the data."
+)
+
+
+def write_description(name, brand="", attributes=None, extra="", current=""):
+    current = str(current or "").strip()[:5000]
     answer = ai.complete_json(
-        DESCRIPTION_PROMPT + SELLER_NOTES, {"product": _product(name, brand, attributes), **_notes(extra)}
+        DESCRIPTION_PROMPT + SELLER_NOTES + CURRENT_DESCRIPTION,
+        {
+            "product": _product(name, brand, attributes),
+            **_notes(extra),
+            **({"current_description": current} if current else {}),
+        },
     )
     text = str(answer.get("description") or "").strip()
     return text[:5000]
@@ -416,6 +428,8 @@ FIX_PROMPT = (
     "remove one that isn't required.\n"
     "reference_listing, when given, is the same product listed by another seller and accepted by Mercado "
     "Libre: its characteristics show values that work, as the page names them.\n"
+    "seller_note, when given, is the seller's own instruction or fact (a real measure, a value to use): it wins "
+    "over your estimates, and a value it gives is not estimated.\n"
     "Return ONLY a JSON object: {\"body\": {…the whole corrected body…}, \"changes\": [{\"field\": "
     "\"SELLER_PACKAGE_WEIGHT\", \"why\": \"one short sentence in English\", \"estimated\": true}]}. "
     "field is the top-level key or the attribute id."
@@ -436,18 +450,22 @@ def readable_attributes(sent, schema):
     return rows
 
 
-def fix_listing(sent, response, schema, user_product_seller, name, brand, attributes, package, reference=None):
+def fix_listing(sent, response, schema, user_product_seller, name, brand, attributes, package, reference=None,
+                note=""):
     """Mistral's corrected body for a refused listing and its reasons: ({body}, [{field, why, estimated}]).
 
     Gets the listing data only: never tokens or costs. The caller keeps the fields Vimple owns.
     reference: a scraped listing of the same product ({title, characteristics}), when the draft came from one.
+    note: what the seller typed for the AI (a fact it can't read, such as the boxed weight), up to 500 characters.
     """
+    note = (note or "").strip()[:500]
     answer = ai.complete_json(
         FIX_PROMPT,
         {
             "sent": sent,
             "sent_readable": readable_attributes(sent, schema),
             **({"reference_listing": reference} if reference else {}),
+            **({"seller_note": note} if note else {}),
             "response": response,
             "schema": [
                 {

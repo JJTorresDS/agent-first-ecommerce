@@ -13,6 +13,12 @@
     {% else %}Not checked yet: Save and check.{% endif %}
   </p>
   {% if draft.error %}<p class="{% if draft.status == 'ready' or draft.status == 'published' %}muted{% else %}error{% endif %}">{{ draft.error }}</p>{% endif %}
+  {% if package_fix %}
+    <p class="fix-actions">
+      <button type="button" class="accent" hx-get="{% url 'meli_draft_package' draft.pk %}" hx-target="#package-dialog-body" hx-swap="innerHTML">Change package size and weight</button>
+      <span class="muted">Saved to the {% if draft.combo_id %}combo{% else %}product{% endif %} and checked again.</span>
+    </p>
+  {% endif %}
   {% include "meli/_error_details.html" %}
   {% if can_edit and draft.status == "ready" %}
     <form method="post" class="post-form">

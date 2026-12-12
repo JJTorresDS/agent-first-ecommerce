@@ -1105,11 +1105,11 @@ FIXABLE = (ListingDraft.Status.NEEDS_FIX, ListingDraft.Status.FAILED)
 
 
 def fix_offered(draft, can_edit):
-    """Whether a draft's page offers an AI fix: Mercado Libre refused it, and the body and answer were kept."""
+    """Whether a draft's page offers a fix (edit the body by hand; with the AI key, a suggestion too):
+    Mercado Libre refused it, and the body and answer were kept."""
     details = draft.error_details or {}
     return bool(
         can_edit
-        and ai_enabled()
         and draft.status in FIXABLE
         and isinstance(details.get("sent"), dict)
         and isinstance(details.get("response"), dict)
@@ -1125,7 +1125,58 @@ def _fix_context(draft, fix=None, note="", text=None):
         fix = stored if stored.get("error") == draft.error and stored.get("body") else {}
     if text is None:
         text = json.dumps(fix["body"], indent=2, ensure_ascii=False) if fix else ""
-    return {"draft": draft, "fix": fix, "fix_note": note, "fix_text": text, "fix_offered": True}
+    sent = (draft.error_details or {}).get("sent") or {}
+    return {
+        "draft": draft,
+        "fix": fix,
+        "fix_note": note,
+        "fix_text": text,
+        "fix_offered": True,
+        "fix_ai": ai_enabled(),
+        # Edit by hand starts from what was sent.
+        "sent_text": "" if text else json.dumps(sent, indent=2, ensure_ascii=False),
+        "package_fix": package_refused(draft),
+    }
+
+
+def package_refused(draft):
+    """Whether Mercado Libre's refusal is about the package (size or weight), on a draft whose package lives
+    on its product or combo: the page then offers Change package. A fast draft has the fields on the page."""
+    if draft.fast() or draft.listed() is None:
+        return False
+    import json
+
+    details = draft.error_details or {}
+    text = f"{draft.error} {json.dumps(details.get('response') or {})}".lower()
+    # "The packaging attributes [seller_package_weight] are too small…", "package dimensions…"
+    return "packag" in text
+
+
+def _package_to_listed(draft, values, overrides):
+    """Save package values to what the draft sells (a fast draft: itself) and drop the overrides they replace.
+
+    A catalog product's own measures win over the product's in build_item, so there the value stays an
+    override, written as the product's ("450 g"). overrides is changed in place. Returns what was saved to.
+    """
+    listed = draft if draft.fast() else draft.listed()
+    for field, value in values.items():
+        setattr(listed, field, value)
+    listed.save(update_fields=[*values, "updated_at"])
+    kept = draft.catalog_package or {}
+    saved = {attribute["id"]: attribute for attribute in package_attributes(listed)}
+    attributes = overrides.get("attributes") or {}
+    for attribute_id, field, _unit in PACKAGE:
+        if field not in values:
+            continue
+        if attribute_id in kept:
+            attributes[attribute_id] = {"value_name": saved[attribute_id]["value_name"]}
+        else:
+            attributes.pop(attribute_id, None)
+    if attributes:
+        overrides["attributes"] = attributes
+    else:
+        overrides.pop("attributes", None)
+    return listed
 
 
 def _fixable(request, pk):
@@ -1156,6 +1207,8 @@ def meli_draft_fix(request, pk):
         return refused
     if not fix_offered(draft, True):
         return HttpResponseBadRequest("Mercado Libre hasn't refused this draft.")
+    if not ai_enabled():
+        return HttpResponseBadRequest("The AI isn't set up.")
     sent = draft.error_details["sent"]
     listed = draft.listed()
     brand, _model = brand_and_model(listed)
@@ -1170,6 +1223,7 @@ def meli_draft_fix(request, pk):
             listed.attributes,
             {name: str(getattr(listed, name)) for name in PACKAGE_FIELDS if getattr(listed, name) is not None},
             reference=_scraped_reference(organization, draft),
+            note=request.POST.get("ai_note", ""),
         )
         # The fields Vimple owns stay as sent, whatever the AI wrote.
         body = {**{key: value for key, value in body.items() if key not in LOCKED_KEYS},
@@ -1256,24 +1310,7 @@ def meli_draft_fix_apply(request, pk):
     if request.POST.get("save_package"):
         values, unread = package_from_fix(overrides)
         if values:
-            # A fast listing keeps its package on the draft itself.
-            listed = draft if draft.fast() else draft.listed()
-            for field, value in values.items():
-                setattr(listed, field, value)
-            listed.save(update_fields=[*values, "updated_at"])
-            # build_item sends the product's package now. A catalog product's own measures would still win,
-            # so there the fix stays, written as the product's ("450 g").
-            kept = draft.catalog_package or {}
-            saved = {attribute["id"]: attribute for attribute in package_attributes(listed)}
-            for attribute_id, field, _unit in PACKAGE:
-                if field not in values:
-                    continue
-                if attribute_id in kept:
-                    overrides["attributes"][attribute_id] = {"value_name": saved[attribute_id]["value_name"]}
-                else:
-                    overrides["attributes"].pop(attribute_id, None)
-            if not overrides.get("attributes"):
-                overrides.pop("attributes", None)
+            listed = _package_to_listed(draft, values, overrides)
             notes.append("Package saved to this draft." if draft.fast() else f"Package saved to {listed.sku}.")
         if unread:
             notes.append(f"Not saved to the product (no number and unit): {', '.join(unread)}.")
@@ -1287,6 +1324,72 @@ def meli_draft_fix_apply(request, pk):
     response = HttpResponse(status=204)
     response["HX-Redirect"] = reverse("meli_draft", args=[draft.pk])
     return response
+
+
+def _package_form(draft, data=None):
+    """The four package fields of what the draft sells, all required. Starts from the AI's guess for this
+    error when there is one, else the saved values; each field says what was sent."""
+    from django.forms import modelform_factory
+
+    from .drafts import package_from_fix
+
+    listed = draft.listed()
+    form = modelform_factory(type(listed), fields=PACKAGE_FIELDS)(data, instance=listed)
+    sent = {
+        attribute.get("id"): attribute.get("value_name")
+        for attribute in ((draft.error_details or {}).get("sent") or {}).get("attributes") or []
+        if isinstance(attribute, dict)
+    }
+    stored = draft.ai_fix or {}
+    guessed = {}
+    if stored.get("error") == draft.error and isinstance(stored.get("body"), dict):
+        attributes = {
+            attribute.get("id"): {"value_name": attribute.get("value_name")}
+            for attribute in stored["body"].get("attributes") or []
+            if isinstance(attribute, dict)
+        }
+        guessed, _unread = package_from_fix({"attributes": attributes})
+    for attribute_id, field, _unit in PACKAGE:
+        box = form.fields[field]
+        box.required = True
+        step = "1" if field == "weight_g" else "0.1"
+        box.widget.attrs.update({"min": step, "step": step})
+        notes = [f"Sent: {sent[attribute_id]}" if sent.get(attribute_id) else "Not sent"]
+        if field in guessed:
+            notes.append("AI guess")
+            if data is None:
+                form.initial[field] = guessed[field]
+        box.help_text = " · ".join(notes)
+    return form
+
+
+@require_app(AppAccess.App.CATALOG)
+def meli_draft_package(request, pk):
+    """Change package from a refused draft: saved to its product or combo, then the draft is checked again.
+    GET answers the dialog's form; errors come back as the form (200)."""
+    from .jobs import dispatch_drafts
+
+    organization, draft, refused = _fixable(request, pk)
+    if refused:
+        return refused
+    if not package_refused(draft):
+        return HttpResponseBadRequest("Mercado Libre didn't refuse this draft's package.")
+    form = _package_form(draft, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        values = {field: form.cleaned_data[field] for field in PACKAGE_FIELDS}
+        overrides = dict(draft.overrides or {})
+        listed = _package_to_listed(draft, values, overrides)
+        draft.overrides = overrides
+        draft.status = ListingDraft.Status.CHECKING
+        draft.error = ""
+        draft.error_details = {}
+        draft.save(update_fields=["overrides", "status", "error", "error_details", "updated_at"])
+        dispatch_drafts(organization, "check", [draft.pk])
+        messages.success(request, f"Package saved to {listed.sku}. Checking again.")
+        response = HttpResponse(status=204)
+        response["HX-Redirect"] = reverse("meli_draft", args=[draft.pk])
+        return response
+    return render(request, "meli/_package_form.html", {"draft": draft, "form": form, "listed": draft.listed()})
 
 
 @require_app(AppAccess.App.CATALOG)

@@ -524,6 +524,11 @@
     .fix-form label[for] { font-size: 0.78rem; color: var(--muted); }
     .fix-form textarea { width: 100%; min-height: 14rem; padding: 0.5rem; border: 1px solid var(--line-strong); border-radius: 6px; font: 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .ai-fix-link { margin: 0.35rem 0 0; font-size: 0.82rem; }
+    .fix-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 0.4rem 0; }
+    .ai-fix .ai-row { margin: 0.4rem 0; }
+    .hand-edit { margin-top: 0.4rem; }
+    .hand-edit summary { cursor: pointer; font-size: 0.82rem; }
+    #package-dialog fieldset.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; padding: 0; margin: 0; }
     .fix-in-use { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.35rem 0 0; font-size: 0.82rem; }
     .error-details pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.75rem; background: var(--gray-1); border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem; margin: 0.4rem 0; }
     a.button { display: inline-block; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); border-radius: 6px; padding: 0.45rem 0.8rem; text-decoration: none; }
@@ -534,6 +539,9 @@
     .ai-button { display: inline-flex; align-items: center; gap: 0.4rem; }
     .ai-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
     .ai-row p { margin: 0; }
+    .description-tools { display: flex; flex-direction: column; gap: 0.5rem; }
+    .description-tools p { margin: 0; }
+    .listing-description select { max-width: 100%; }
     fieldset.guided { border: 0; padding: 0; margin: 0 0 0.75rem; }
     fieldset.guided legend { font-weight: 600; margin-bottom: 0.5rem; }
     .guided-more { margin: 0 0 0.75rem; }
@@ -579,6 +587,8 @@
     ul.plain.lines { font-size: 0.88rem; color: var(--muted); }
     .product-layout { display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
     .product-media { position: sticky; top: 0; }
+    .save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.75rem; padding: 0.6rem 0.75rem; margin: 0 0 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06); }
+    .save-bar .error { margin: 0; }
     .product-media img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 1rem; }
     .product-media h3 { font-size: 0.85rem; color: var(--muted); margin: 1.25rem 0 0.5rem; }
     .attr-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 0.5rem; margin-bottom: 0.5rem; }
