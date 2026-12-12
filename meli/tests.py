@@ -2497,7 +2497,9 @@ class PostSaleTests(TestCase):
     def test_pack_keeps_every_page_of_the_conversation(self):
         from meli.postsale import load_pack
 
-        created = "2026-11-01T12:00:00+00:00"
+        # Yesterday: the inbox hides answered chats older than 7 days.
+        day = (timezone.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+        created = f"{day}T12:00:00+00:00"
 
         def message(index):
             return {
@@ -2505,7 +2507,7 @@ class PostSaleTests(TestCase):
                 "from": {"user_id": 99 if index % 2 else 468424240},
                 "to": {"user_id": 468424240 if index % 2 else 99},
                 "text": f"Line {index}",
-                "message_date": {"created": f"2026-11-01T12:00:{index:02d}+00:00"},
+                "message_date": {"created": f"{day}T12:00:{index:02d}+00:00"},
             }
 
         def open_response(request, timeout=15):
