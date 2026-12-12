@@ -898,7 +898,8 @@
             <a class="nav-link nav-sub{% if url_name == 'mercadolibre_claims' %} active{% endif %}" href="{% url 'mercadolibre_claims' %}"><span class="nav-text">Claims</span>{% if claims_due %}<span class="badge" title="Claims waiting for your answer">{{ claims_due }}</span>{% endif %}</a>
             {% if can_open_catalog %}
               <a class="nav-link nav-sub{% if url_name == 'meli_listings' %} active{% endif %}" href="{% url 'meli_listings' %}"><span class="nav-text">Listings</span></a>
-              <a class="nav-link nav-sub{% if meli_page == 'meli_' and url_name != 'meli_listings' and url_name != 'meli_flagged' %} active{% endif %}" href="{% url 'meli_drafts' %}"><span class="nav-text">Create listing</span></a>
+              <a class="nav-link nav-sub{% if url_name == 'meli_templates' %} active{% endif %}" href="{% url 'meli_templates' %}"><span class="nav-text">Templates</span></a>
+              <a class="nav-link nav-sub{% if meli_page == 'meli_' and url_name != 'meli_listings' and url_name != 'meli_flagged' and url_name != 'meli_templates' %} active{% endif %}" href="{% url 'meli_drafts' %}"><span class="nav-text">Create listing</span></a>
               <a class="nav-link nav-sub{% if url_name == 'meli_flagged' %} active{% endif %}" href="{% url 'meli_flagged' %}"><span class="nav-text">Flagged</span>{% if flagged_count %}<span class="badge" title="Listings Mercado Libre moderated">{{ flagged_count }}</span>{% endif %}</a>
             {% endif %}
           </details>

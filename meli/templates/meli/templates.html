@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Listing templates{% endblock %}
+
+{% block content %}
+  {% include "meli/_tabs.html" %}
+  <div class="page-head">
+    <h1>Templates</h1>
+    {% if templates %}<a class="accent" href="{% url 'meli_drafts' %}?start=template">Create a listing from a template</a>{% endif %}
+  </div>
+  <p class="page-lead">One paused listing per category that new listings copy their characteristics from.</p>
+
+  {% if not templates %}
+    <div class="card empty">
+      <p>No templates yet.</p>
+      <p class="muted">A template is a regular listing you fill in carefully, kept paused so it never sells. New listings in its category copy its characteristics. Make one with <strong>Make template</strong> on a listing in <a href="{% url 'meli_listings' %}">Listings</a>, or tick <strong>Template for this category</strong> on a draft. Catalog listings can't be templates.</p>
+    </div>
+  {% else %}
+    <div class="card flush table-scroll">
+      <table class="list wide">
+        <thead><tr><th></th><th>Category</th><th>Listing</th><th>Title</th><th>SKU</th><th>State</th><th></th></tr></thead>
+        <tbody>
+          {% for template in templates %}
+            {% with row=template.listing %}
+              <tr id="template-{{ template.pk }}">
+                <td class="thumb-cell">{% if row.thumbnail_url %}<img class="thumb" src="{{ row.thumbnail_url }}" alt="" loading="lazy">{% else %}<span class="thumb"></span>{% endif %}</td>
+                <td><span class="pill">{{ template.category_id }}</span></td>
+                <td class="mono">{% if row.listing_url %}<a href="{{ row.listing_url }}" target="_blank" rel="noopener">{{ template.item_id }}</a>{% else %}{{ template.item_id }}{% endif %}</td>
+                <td>
+                  {{ row.title|default:template.title }}
+                  {% if template.draft_id %}<br><a class="muted" href="{% url 'meli_draft' template.draft_id %}">Draft #{{ template.draft_id }}</a>{% endif %}
+                </td>
+                <td>
+                  {% if row.product %}<a href="{% url 'catalog_product' row.product_id %}"><span class="sku">{{ row.product.sku }}</span></a>
+                  {% elif row.combo %}<a href="{% url 'catalog_combo' row.combo_id %}"><span class="sku">{{ row.combo.sku }}</span></a>
+                  {% elif row.seller_sku %}<span class="mono">{{ row.seller_sku }}</span>
+                  {% else %}<span class="muted">No SKU</span>{% endif %}
+                </td>
+                <td>
+                  {% if template.catalog %}
+                    <span class="pill">Not usable</span>
+                    <br><span class="error">This is a catalog listing, so it can't be a template: stop using it, then reactivate it from Listings if it should sell.</span>
+                  {% elif template.state == "ready" %}<span class="pill active">Template</span>
+                  {% elif template.state == "pausing" %}<span class="pill">Pausing…</span>
+                  {% else %}<span class="pill">Not a template yet</span>{% endif %}
+                  {% if row %}<br><span class="muted">{{ row.status|capfirst }} on Mercado Libre</span>{% else %}<br><span class="muted">Not in the last sync</span>{% endif %}
+                  {% if template.error %}<br><span class="error">{{ template.error }}</span>{% endif %}
+                  {% if template.note %}<br><span class="muted">{{ template.note }}</span>{% endif %}
+                </td>
+                <td>
+                  {% if can_edit %}
+                    {% if row and connected %}
+                      <form method="post" action="{% url 'meli_listing_copy' row.pk %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="link-button" title="A new draft with this listing's values, to edit and post as a new listing">Copy</button>
+                      </form>
+                      <br>
+                    {% endif %}
+                    <form method="post" action="{% url 'meli_template_stop' template.pk %}" class="inline">
+                      {% csrf_token %}
+                      <button type="submit" class="link-button{% if template.catalog %} danger-link{% endif %}" title="Only the mark goes: the listing stays paused on Mercado Libre">Stop using as template</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock %}

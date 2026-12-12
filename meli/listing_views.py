@@ -24,7 +24,6 @@ LINK_STATES = (
     ("linked", "Linked"),
     ("unmatched", "SKU not in catalog"),
     ("no_sku", "No SKU"),
-    ("template", "Templates"),
 )
 STATUSES = (
     ("active", "Active"),
@@ -94,15 +93,18 @@ def meli_listings(request):
     if request.method == "POST":
         if not can_edit:
             return HttpResponseForbidden("Only owners and admins can sync the listings.")
-        if request.POST.get("action") in ("template", "untemplate"):
+        if request.POST.get("action") == "template":
             from .listing_templates import mark
+            from .template_views import template_refusal
 
             listing = get_object_or_404(MeliListing, organization=organization, pk=request.POST.get("listing"))
-            if request.POST["action"] == "untemplate":
-                # Only the mark goes: the listing stays paused; Vimple never activates a template.
-                ListingTemplate.objects.filter(organization=organization, item_id=listing.item_id).delete()
-            elif listing.category_id:
-                mark(organization, listing)
+            refusal = template_refusal(listing)
+            if refusal:
+                messages.error(request, f"{listing.item_id} can't be a template. {refusal}")
+                return redirect(_back(request))
+            mark(organization, listing)
+            # From now on it shows on the Templates tab only.
+            messages.success(request, f"{listing.item_id} is being paused to become the {listing.category_id} template: see Templates.")
             return redirect(_back(request))
         if request.POST.get("action") in BULK_STATUS:
             return _change_status(request, organization)
@@ -149,9 +151,8 @@ def meli_listings(request):
     link = request.GET.get("link") or ""
     # No status in the URL means active; "all" is every status but closed.
     status = request.GET.get("status", DEFAULT_STATUS) or "all"
-    if link == "template" and status == DEFAULT_STATUS:
-        # Templates are kept paused: Active would always show none.
-        status = "all"
+    # Templates have their own tab.
+    rows = rows.exclude(item_id__in=ListingTemplate.objects.filter(organization=organization).values("item_id"))
     stock = request.GET.get("stock") or ""
     sort = request.GET.get("sort") if request.GET.get("sort") in SORTS else DEFAULT_SORT
     if query:
@@ -162,10 +163,6 @@ def meli_listings(request):
         rows = rows.filter(product__isnull=True).exclude(seller_sku="")
     elif link == "no_sku":
         rows = rows.filter(product__isnull=True, seller_sku="")
-    elif link == "template":
-        rows = rows.filter(
-            item_id__in=ListingTemplate.objects.filter(organization=organization).values("item_id")
-        )
     if status in dict(STATUSES):
         rows = rows.filter(status=status)
     else:

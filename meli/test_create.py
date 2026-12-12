@@ -124,9 +124,9 @@ class TemplateStartTests(PerfumeDraftCase):
         self.assertFalse(ListingDraft.objects.exists())
         self.assertEqual(self.client.get("/catalog/meli/new/pick/", {"template": foreign.pk}).status_code, 404)
 
-    def test_listings_filter_shows_templates(self):
+    def test_templates_tab_shows_templates(self):
         listing(self.organization, "MLA777", title="Ordinary listing", category_id="MLA1271", status="active")
-        page = self.client.get("/catalog/meli/", {"link": "template"})
+        page = self.client.get("/catalog/meli/templates/")
         self.assertContains(page, "Perfume template")
         self.assertNotContains(page, "Ordinary listing")
 

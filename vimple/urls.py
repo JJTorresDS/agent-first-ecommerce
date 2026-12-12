@@ -59,6 +59,7 @@ from meli.views import (
 from meli.prospect_api import router as meli_prospect_router
 from meli.ready_views import meli_product_ready
 from meli.model_description_views import meli_model_description
+from meli.template_views import meli_template_stop, meli_templates
 from meli.prospect_views import (
     meli_draft_fast,
     meli_draft_from_prospect,
@@ -107,6 +108,8 @@ urlpatterns = [
     path("cashflow/movements/<str:pk>/", cashflow_movement, name="cashflow_movement"),
     path("catalog/meli/", meli_listings, name="meli_listings"),
     path("catalog/meli/flagged/", meli_flagged, name="meli_flagged"),
+    path("catalog/meli/templates/", meli_templates, name="meli_templates"),
+    path("catalog/meli/templates/<int:pk>/stop/", meli_template_stop, name="meli_template_stop"),
     path("catalog/meli/listings/<int:pk>/copy/", meli_listing_copy, name="meli_listing_copy"),
     path("catalog/meli/listings/<int:pk>/variation/", meli_listing_variation, name="meli_listing_variation"),
     path("catalog/meli/listings/<int:pk>/link/", meli_listing_link, name="meli_listing_link"),
