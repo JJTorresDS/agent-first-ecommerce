@@ -1,19 +1,28 @@
 {% comment %}
-  Change a listing's price or available quantity, with a reason. A row's Change button opens it (base.html
-  fills field, listing, current value and the Depósito cap); the Listings page logs a ListingChange and queues it.
+  Edit a listing: price and available quantity together, with one reason. A row's Edit button opens it (base.html
+  fills the listing, the current values and the Depósito cap). Only a changed value is sent: the Listings page
+  logs one ListingChange per field and queues it.
 {% endcomment %}
 <dialog class="modal" id="edit-dialog" aria-labelledby="edit-dialog-title">
   <form method="post" action="{% url 'meli_listings' %}" data-reason-form data-edit-form>
     {% csrf_token %}
     <input type="hidden" name="action" value="edit">
     <input type="hidden" name="listing" value="">
-    <input type="hidden" name="field" value="">
     <input type="hidden" name="next" value="{{ back }}">
-    <h2 id="edit-dialog-title" data-edit-title>Change price</h2>
+    <h2 id="edit-dialog-title">Edit listing</h2>
     <p class="muted" data-edit-for></p>
-    <label for="edit-value" data-edit-label>New price</label>
-    <input id="edit-value" name="value" required autocomplete="off">
-    <p class="muted" data-edit-hint></p>
+    <div class="form-grid">
+      <div>
+        <label for="edit-price" data-edit-price-label>Price</label>
+        <input id="edit-price" name="price" type="text" inputmode="decimal" required autocomplete="off">
+        <p class="help" data-edit-price-hint></p>
+      </div>
+      <div data-edit-quantity>
+        <label for="edit-quantity">Units available</label>
+        <input id="edit-quantity" name="available_quantity" type="number" inputmode="numeric" min="0" autocomplete="off">
+        <p class="help" data-edit-quantity-hint></p>
+      </div>
+    </div>
     <label for="edit-reason">Reason</label>
     <select id="edit-reason" name="reason" required>
       <option value="">Pick one</option>
@@ -21,9 +30,10 @@
     </select>
     <label for="edit-note">Note <span class="muted" data-note-hint>(optional)</span></label>
     <textarea id="edit-note" name="note" rows="3" maxlength="500"></textarea>
+    <p class="help">Only what you change is sent, and each change shows in the listing's history.</p>
     <div class="actions">
       <button type="button" data-close-dialog>Cancel</button>
-      <button type="submit" class="accent">Save on Mercado Libre</button>
+      <button type="submit" class="accent" data-edit-submit>Save on Mercado Libre</button>
     </div>
   </form>
 </dialog>

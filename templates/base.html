@@ -1117,36 +1117,36 @@
         var form = event.target.closest && event.target.closest("[data-reason-form]");
         if (form && event.target.name === "reason") updateNote(form);
       });
-      // Price or available quantity (Mercado Libre listings): a row's [data-edit-dialog] opens #edit-dialog.
+      // Edit a Mercado Libre listing: a row's [data-edit-dialog] opens #edit-dialog with its price and
+      // available quantity. Only a changed box is sent; a Full listing's quantity isn't offered.
       function openEditDialog(button) {
         var dialog = document.getElementById("edit-dialog");
         if (!dialog) return;
         var form = dialog.querySelector("form");
-        var price = button.getAttribute("data-field") === "price";
-        var current = button.getAttribute("data-current") || "";
+        var unit = button.getAttribute("data-unit");
+        var price = form.querySelector("[name=price]");
+        var quantity = form.querySelector("[name=available_quantity]");
+        var full = button.hasAttribute("data-full");
         var max = button.getAttribute("data-max");
-        var input = form.querySelector("[name=value]");
         form.querySelector("[name=listing]").value = button.getAttribute("data-listing");
-        form.querySelector("[name=field]").value = button.getAttribute("data-field");
-        form.querySelector("[data-edit-title]").textContent = price ? "Change price" : "Change available quantity";
         form.querySelector("[data-edit-for]").textContent = button.getAttribute("data-label") || "";
-        form.querySelector("[data-edit-label]").textContent = price
-          ? "New price" + (button.getAttribute("data-unit") ? " (" + button.getAttribute("data-unit") + ")" : "")
-          : "Units available";
-        input.type = price ? "text" : "number";
-        input.inputMode = price ? "decimal" : "numeric";
-        input.min = price ? "" : "0";
-        if (!price && max !== null) input.max = max; else input.removeAttribute("max");
-        input.value = current;
-        var hint = "Now " + (current || "—") + ".";
-        if (!price && max !== null) hint += " Up to " + max + " from the Depósito.";
-        form.querySelector("[data-edit-hint]").textContent = hint;
+        form.querySelector("[data-edit-price-label]").textContent = "Price" + (unit ? " (" + unit + ")" : "");
+        price.value = button.getAttribute("data-price") || "";
+        form.querySelector("[data-edit-price-hint]").textContent =
+          "Now " + (price.value || "—") + "." + (button.hasAttribute("data-variation") ? " Goes on every variation." : "");
+        quantity.value = full ? "" : (button.getAttribute("data-quantity") || "");
+        quantity.disabled = full;
+        if (max !== null && !full) quantity.max = max; else quantity.removeAttribute("max");
+        var hint = full
+          ? "In Full: Mercado Libre counts its stock."
+          : "Now " + (button.getAttribute("data-quantity") || "—") + "." + (max !== null ? " Up to " + max + " from the Depósito." : "");
+        form.querySelector("[data-edit-quantity-hint]").textContent = hint;
         form.querySelector("[name=reason]").value = "";
         form.querySelector("[name=note]").value = "";
         updateNote(form);
         dialog.showModal();
-        input.focus();
-        input.select();
+        price.focus();
+        price.select();
       }
       document.addEventListener("click", function (event) {
         var edit = event.target.closest("[data-edit-dialog]");

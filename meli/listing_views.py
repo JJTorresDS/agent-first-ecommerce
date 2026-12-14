@@ -376,7 +376,11 @@ def meli_listing_row(request, pk):
 
 
 def _edit(request, organization):
-    """Change one listing's price or available quantity on Mercado Libre, with a reason, in the worker."""
+    """Change one listing's price and available quantity on Mercado Libre, with one reason, in the worker.
+
+    The Edit dialog posts both boxes; only a value that differs from the listing's is sent, one logged
+    ListingChange (and one job) per field. Any problem sends nothing. An older form's field and value still work.
+    """
     from .jobs import dispatch_drafts_job
     from .listing_edits import EDIT_FIELDS, edit_problem, read_price, read_quantity, stock_limits
 
@@ -386,43 +390,65 @@ def _edit(request, organization):
         pk=request.POST.get("listing"),
     )
     back = _back(request)
-    field = request.POST.get("field") or ""
     reason = request.POST.get("reason") or ""
     note = (request.POST.get("note") or "").strip()[:500]
-    if field not in EDIT_FIELDS:
-        return redirect(back)
-    price = field == ListingChange.Field.PRICE
-    value = read_price(request.POST.get("value")) if price else read_quantity(request.POST.get("value"))
-    current = listing.price if price else listing.available_quantity
-    limit = None if price else stock_limits(organization, [listing]).get(listing.pk)
-    if value is None:
-        problem = "Type a price above zero." if price else "Type a whole number of units, 0 or more."
-    elif value == current:
-        problem = f"That's already its {'price' if price else 'available quantity'}."
-    elif reason not in ListingChange.Reason.values:
-        problem = "Pick a reason first"
-    elif reason == ListingChange.Reason.OTHER and not note:
-        problem = "Say why in the note when the reason is Other"
-    else:
+    posted = {field: request.POST.get(field) for field in EDIT_FIELDS if request.POST.get(field) is not None}
+    if request.POST.get("field") in EDIT_FIELDS:
+        posted = {request.POST["field"]: request.POST.get("value")}
+    changes, problems = [], []
+    for field in EDIT_FIELDS:
+        if field not in posted:
+            continue
+        price = field == ListingChange.Field.PRICE
+        raw = (posted[field] or "").strip()
+        current = listing.price if price else listing.available_quantity
+        if not raw and len(posted) > 1:
+            continue  # A box left empty (a Full listing's quantity) changes nothing.
+        value = read_price(raw) if price else read_quantity(raw)
+        if value is None:
+            problems.append("Type a price above zero" if price else "Type a whole number of units, 0 or more")
+            continue
+        if value == current:
+            if len(posted) == 1:
+                problems.append(f"That's already its {'price' if price else 'available quantity'}")
+            continue
+        limit = None if price else stock_limits(organization, [listing]).get(listing.pk)
         problem = edit_problem(listing, field, value, limit)
-    if problem:
-        messages.error(request, f"{listing.item_id}: {problem.rstrip('.')}. Nothing was changed.")
+        if problem:
+            problems.append(problem.rstrip("."))
+            continue
+        changes.append((field, current, value))
+    if not problems and not changes:
+        problems.append("Nothing changed")
+    if not problems and reason not in ListingChange.Reason.values:
+        problems.append("Pick a reason first")
+    elif not problems and reason == ListingChange.Reason.OTHER and not note:
+        problems.append("Say why in the note when the reason is Other")
+    if problems:
+        messages.error(request, f"{listing.item_id}: {'; '.join(problems)}. Nothing was changed.")
         return redirect(back)
-    change = ListingChange.objects.create(
-        organization=organization,
-        item_id=listing.item_id,
-        variation_id="" if price else listing.variation_id,
-        title=listing.title,
-        field=field,
-        old_value="" if current is None else str(current),
-        new_value=str(value),
-        reason=reason,
-        note=note,
-        user=request.user,
-    )
+    logged = []
+    for field, current, value in changes:
+        change = ListingChange.objects.create(
+            organization=organization,
+            item_id=listing.item_id,
+            variation_id="" if field == ListingChange.Field.PRICE else listing.variation_id,
+            title=listing.title,
+            field=field,
+            old_value="" if current is None else str(current),
+            new_value=str(value),
+            reason=reason,
+            note=note,
+            user=request.user,
+        )
+        logged.append(change)
     MeliListing.objects.filter(pk=listing.pk).update(action_error="")
-    dispatch_drafts_job(organization, "listing_edit", change_id=change.pk)
-    messages.success(request, f"{change.pending_verb()} for {listing.item_id} on Mercado Libre.")
+    for change in logged:
+        dispatch_drafts_job(organization, "listing_edit", change_id=change.pk)
+    if len(logged) == 1:
+        messages.success(request, f"{logged[0].pending_verb()} for {listing.item_id} on Mercado Libre.")
+    else:
+        messages.success(request, f"Changing price and available quantity for {listing.item_id} on Mercado Libre.")
     return redirect(back)
 
 

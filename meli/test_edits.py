@@ -86,10 +86,49 @@ class ListingEditTests(TestCase):
         self.edit(self.single, "available_quantity", "5", reason="seasonal")
         self.assertEqual(self.puts, [("MLA1", {"available_quantity": 5})])
 
+    def save(self, row, price, quantity=None, reason="price_review", note=""):
+        """The Edit dialog: both boxes at once (a Full listing's quantity box is disabled, so not sent)."""
+        data = {"action": "edit", "listing": row.pk, "price": price, "reason": reason, "note": note}
+        if quantity is not None:
+            data["available_quantity"] = quantity
+        return self.client.post("/catalog/meli/", data, follow=True)
+
+    def test_one_edit_sends_only_what_changed(self):
+        page = self.client.get("/catalog/meli/")
+        self.assertContains(page, f'data-edit-dialog data-listing="{self.single.pk}" data-price="1000.00"')
+        self.assertContains(page, 'id="edit-dialog"')
+        response = self.save(self.single, "1200", "2", reason="seasonal")
+        self.assertContains(response, "Changing price and available quantity for MLA1")
+        self.assertEqual(self.puts[:2], [("MLA1", {"price": 1200.0}), ("MLA1", {"available_quantity": 2})])
+        self.assertEqual(
+            sorted(ListingChange.objects.filter(field__in=["price", "available_quantity"]).values_list("field", "new_value", "reason")),
+            [("available_quantity", "2", "seasonal"), ("price", "1200.00", "seasonal")],
+        )
+        self.puts.clear()
+        self.save(self.single, "1200", "3", reason="seasonal")
+        self.assertEqual(self.puts[:1], [("MLA1", {"available_quantity": 3})])
+        self.assertContains(self.save(self.single, "1200", "3"), "Nothing changed")
+
+    def test_one_bad_box_sends_nothing(self):
+        ledger.start(self.organization)
+        ledger.record(self.organization, self.item, ledger.Kind.OPENING, ledger.OWN, 5)
+        response = self.save(self.single, "1200", "9")
+        self.assertContains(response, "Only 5 in the Depósito")
+        self.assertContains(self.save(self.single, "abc", "2"), "Type a price above zero")
+        self.assertContains(self.save(self.single, "1200", "2", reason=""), "Pick a reason first")
+        self.assertEqual(self.puts, [])
+        self.assertFalse(ListingChange.objects.exists())
+
+    def test_a_full_listing_edits_its_price_only(self):
+        MeliListing.objects.filter(pk=self.single.pk).update(logistic_type="fulfillment")
+        self.save(self.single, "1100")
+        self.assertEqual(self.puts, [("MLA1", {"price": 1100.0})])
+
     def test_full_and_closed_listings_are_refused(self):
         MeliListing.objects.filter(pk=self.single.pk).update(logistic_type="fulfillment")
         page = self.client.get("/catalog/meli/")
-        self.assertNotContains(page, f'data-field="available_quantity" data-listing="{self.single.pk}"')
+        self.assertContains(page, f'data-edit-dialog data-listing="{self.single.pk}"')
+        self.assertContains(page, " data-full")
         self.assertContains(self.edit(self.single, "available_quantity", "1"), "in Full")
         MeliListing.objects.filter(pk=self.single.pk).update(status="closed")
         self.assertContains(self.edit(self.single, "price", "900"), "closed listing")
@@ -154,7 +193,7 @@ class ListingEditTests(TestCase):
         self.assertEqual(self.client.post("/catalog/meli/", {
             "action": "edit", "listing": self.single.pk, "field": "price", "value": "5", "reason": "seasonal",
         }).status_code, 403)
-        self.assertNotContains(self.client.get("/catalog/meli/"), "data-edit-dialog data-field")
+        self.assertNotContains(self.client.get("/catalog/meli/"), "data-edit-dialog data-listing")
         self.assertEqual(self.puts, [])
         self.assertFalse(ListingChange.objects.exists())
 

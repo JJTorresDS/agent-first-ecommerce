@@ -22,9 +22,9 @@
       </form>
     {% endif %}
     {% if can_edit %}
-      <form method="post" action="{% url 'meli_listing_copy' row.pk %}" class="inline">
+      <br>{% if bulk and row.status != "closed" %}<button type="button" class="link-button" data-edit-dialog data-listing="{{ row.pk }}" data-price="{{ row.price|default_if_none:'' }}" data-unit="{{ row.currency }}" data-quantity="{{ row.available_quantity|default_if_none:'' }}"{% if row.is_full %} data-full{% endif %}{% if row.stock_limit is not None %} data-max="{{ row.stock_limit }}"{% endif %}{% if row.variation_id %} data-variation{% endif %} data-label="{{ row.item_id }}{% if row.variation_label %} · {{ row.variation_label }}{% endif %} · {{ row.title }}" title="Price and available quantity">Edit</button> · {% endif %}<form method="post" action="{% url 'meli_listing_copy' row.pk %}" class="inline">
         {% csrf_token %}
-        <br><button type="submit" class="link-button" title="A new draft with this listing's values, to edit and post as a new listing">Copy</button>
+        <button type="submit" class="link-button" title="A new draft with this listing's values, to edit and post as a new listing">Copy</button>
       </form>
       {% if row.payload.family_name and row.status != "closed" %} · <a href="{% url 'meli_listing_variation' row.pk %}" title="Another color or size, shown in this same listing">Add variation</a>{% endif %}
     {% endif %}
@@ -75,12 +75,11 @@
   </td>
   <td class="num">
     {% if row.price is not None %}{{ row.currency }} {{ row.price }}{% endif %}
-    {% if bulk and row.status != "closed" %}<br><button type="button" class="link-button" data-edit-dialog data-field="price" data-listing="{{ row.pk }}" data-current="{{ row.price|default_if_none:'' }}" data-label="{{ row.item_id }} · {{ row.title }}" data-unit="{{ row.currency }}">Change</button>{% endif %}
   </td>
   <td class="num">
     {{ row.available_quantity|default_if_none:"" }}
     {% if row.is_full %}<br><span class="pill" title="These units are in Mercado Libre's Full warehouse">In Full</span>
-    {% elif bulk and row.status != "closed" %}<br><button type="button" class="link-button" data-edit-dialog data-field="available_quantity" data-listing="{{ row.pk }}" data-current="{{ row.available_quantity|default_if_none:'' }}" data-label="{{ row.item_id }}{% if row.variation_label %} · {{ row.variation_label }}{% endif %} · {{ row.title }}"{% if row.stock_limit is not None %} data-max="{{ row.stock_limit }}"{% endif %}>Change</button>{% endif %}
+    {% endif %}
   </td>
   <td class="num">{{ row.sold_quantity|default_if_none:"" }}</td>
   <td class="num">
