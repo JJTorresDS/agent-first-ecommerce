@@ -1,6 +1,7 @@
 {% comment %}
-  Catalog → Import → From a scraped listing: this organization's scraped listings not linked to a product yet.
-  Create product opens the import review (?prospect=<pk>); saving links the scraped listing to the new product.
+  Catalog → Import → From a scraped listing: this organization's scraped listings not linked to a product yet,
+  then (folded) the ones already used. Create product opens the import review (?prospect=<pk>); saving links the
+  scraped listing to the new product. Create another makes one more product from a used one, which keeps its link.
 {% endcomment %}
 {% if prospects %}
   <section class="card">
@@ -10,13 +11,7 @@
         <tbody>
           {% for prospect in prospects %}
             <tr>
-              <td class="thumb-cell">{% if prospect.picture %}<img class="thumb" src="{{ prospect.picture }}" alt="{{ prospect.title }}" loading="lazy" data-zoom>{% else %}<span class="thumb"></span>{% endif %}</td>
-              <td>
-                {% if prospect.url %}<a href="{{ prospect.url }}" target="_blank" rel="noopener">{{ prospect.title|default:prospect.external_id }}</a>{% else %}{{ prospect.title|default:prospect.external_id }}{% endif %}
-                <br><span class="mono muted">{{ prospect.external_id }}</span>{% if prospect.seller %} <span class="muted">· {{ prospect.seller }}</span>{% endif %}
-                {% if prospect.category_id %}<p class="scraped-category"><span class="mono">{{ prospect.category_id }}</span>{% if prospect.category_path %} <span class="muted">· {{ prospect.category_path }}</span>{% endif %}</p>{% endif %}
-              </td>
-              <td class="num">{% if prospect.price is not None %}ARS {{ prospect.price }}{% else %}—{% endif %}</td>
+              {% include "meli/_import_scraped_cells.html" %}
               <td><a class="button" href="?prospect={{ prospect.pk }}">Create product</a></td>
             </tr>
           {% endfor %}
@@ -30,4 +25,24 @@
     <p>No scraped listings waiting. Scraped listings come from your scraper through the API.</p>
     <p><a href="{% url 'meli_drafts' %}?start=scraped">See all scraped listings</a></p>
   </div>
+{% endif %}
+{% if used_prospects %}
+  <details class="card used-prospects">
+    <summary>Already used for a product ({{ used_prospects|length }}{% if used_prospects|length == 200 %}+{% endif %})</summary>
+    <p class="muted">Create another makes one more product from the same scraped listing, such as another size or color. The scraped listing stays linked to its first product.</p>
+    <div class="table-scroll">
+      <table class="list wide">
+        <thead><tr><th></th><th>Scraped listing</th><th class="num">Price</th><th>Product</th><th></th></tr></thead>
+        <tbody>
+          {% for prospect in used_prospects %}
+            <tr>
+              {% include "meli/_import_scraped_cells.html" %}
+              <td><a href="{% url 'catalog_product' prospect.product_id %}"><span class="sku">{{ prospect.product.sku }}</span></a></td>
+              <td><a class="button" href="?prospect={{ prospect.pk }}">Create another</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
 {% endif %}

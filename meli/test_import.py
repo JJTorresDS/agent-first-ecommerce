@@ -283,13 +283,38 @@ class ScrapedImportTests(TestCase):
         prospect(other, external_id="MLA333333333", payload={"title": "Their scraped one"})
 
         page = self.client.get("/catalog/import/?start=scraped")
-        self.assertContains(page, f'href="?prospect={waiting.pk}"')
+        self.assertContains(page, f'href="?prospect={waiting.pk}">Create product')
         self.assertContains(page, "Perfume Onlyou 885 30ml Envío Gratis")
-        for title in ("Dismissed one", "Linked one", "Their scraped one"):
+        # A used one waits under Already used, with its product and Create another.
+        self.assertContains(page, "Already used for a product (1)")
+        self.assertContains(page, "Linked one")
+        self.assertContains(page, f'href="?prospect={linked.pk}">Create another')
+        self.assertContains(page, linked.product.sku)
+        for title in ("Dismissed one", "Their scraped one"):
             self.assertNotContains(page, title)
         # The link tab is the default and lists nothing scraped.
         self.assertNotContains(self.client.get("/catalog/import/"), "Create product")
         self.assertEqual(self.meli.calls, [])
+
+    def test_create_another_makes_a_second_product_and_keeps_the_first_link(self):
+        scraped = prospect(self.organization)
+        self.save(scraped)
+        first = MasterProduct.objects.get()
+        scraped.refresh_from_db()
+        self.assertEqual(scraped.product, first)
+        page = self.client.get(f"/catalog/import/?prospect={scraped.pk}")
+        self.assertContains(page, "Already used for")
+        self.assertContains(page, "this makes another product")
+        self.assertContains(page, f'name="prospect" value="{scraped.pk}"')
+        response = self.save(scraped, variant="50ML", title="Perfume Número 885 50 ml", model_code="", model_name="",
+                             product_model=str(first.product_model_id))
+        self.assertEqual(MasterProduct.objects.count(), 2, getattr(response, "context", None) and response.context.get("form").errors)
+        scraped.refresh_from_db()
+        self.assertEqual(scraped.product, first)
+
+    def test_a_dismissed_scraped_listing_is_404(self):
+        dismissed = prospect(self.organization, status=MeliListingProspect.Status.DISMISSED)
+        self.assertEqual(self.client.get(f"/catalog/import/?prospect={dismissed.pk}").status_code, 404)
 
     def test_another_organizations_or_a_linked_scraped_listing_is_404(self):
         theirs = prospect(Organization.objects.create(name="Other"))
@@ -399,7 +424,9 @@ class ScrapedImportTests(TestCase):
         self.assertEqual(product.sku, "PERF-ONLY-885-30ML")
         scraped.refresh_from_db()
         self.assertEqual(scraped.product, product)
-        self.assertNotContains(self.client.get("/catalog/import/?start=scraped"), f"?prospect={scraped.pk}")
+        page = self.client.get("/catalog/import/?start=scraped")
+        self.assertNotContains(page, f'?prospect={scraped.pk}">Create product')
+        self.assertContains(page, f'?prospect={scraped.pk}">Create another')
 
     def test_an_existing_model_takes_the_new_variant(self):
         model = product_model(self.organization, code="885", brand="ONLY", category="PERF")

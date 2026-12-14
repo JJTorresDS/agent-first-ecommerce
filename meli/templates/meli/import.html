@@ -42,7 +42,7 @@
       {{ form.url }}{{ form.brand_hint }}{{ form.meli_catalog_product_id }}{{ form.meli_category_id }}{{ form.prospect }}
       <input type="hidden" name="meli_category_path" value="{{ meli_category_path }}">
       {% if prospect %}
-        <p class="muted">From scraped listing <span class="mono">{{ prospect.external_id }}</span>{% if prospect.seller %} by {{ prospect.seller }}{% endif %}{% if prospect.price is not None %} at ARS {{ prospect.price }}{% endif %}. Saving links it to the new product.</p>
+        <p class="muted">From scraped listing <span class="mono">{{ prospect.external_id }}</span>{% if prospect.seller %} by {{ prospect.seller }}{% endif %}{% if prospect.price is not None %} at ARS {{ prospect.price }}{% endif %}.{% if prospect.product_id %} Already used for <a href="{% url 'catalog_product' prospect.product_id %}"><span class="sku">{{ prospect.product.sku }}</span></a>: this makes another product, and the scraped listing stays linked to {{ prospect.product.sku }}.{% else %} Saving links it to the new product.{% endif %}</p>
       {% endif %}
       {% if note %}<p class="notice">{{ note }}</p>{% endif %}
       {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}

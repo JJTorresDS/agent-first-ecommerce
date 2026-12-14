@@ -22,11 +22,16 @@ READ_ONLY = "Only owners and admins can import products."
 STARTS = ("link", "scraped")
 
 
-def _unlinked(organization):
-    """This organization's scraped listings not linked to a product yet, dismissed ones left out."""
-    return MeliListingProspect.objects.filter(organization=organization, product__isnull=True).exclude(
+def _usable(organization):
+    """This organization's scraped listings that aren't dismissed, linked to a product or not."""
+    return MeliListingProspect.objects.filter(organization=organization).exclude(
         status=MeliListingProspect.Status.DISMISSED
     )
+
+
+def _unlinked(organization):
+    """This organization's scraped listings not linked to a product yet, dismissed ones left out."""
+    return _usable(organization).filter(product__isnull=True)
 
 
 @require_app(AppAccess.App.CATALOG)
@@ -54,7 +59,8 @@ def catalog_import(request):
     }
     action = request.POST.get("action") if request.method == "POST" else ""
     if request.method == "GET" and request.GET.get("prospect"):
-        prospect = get_object_or_404(_unlinked(organization), pk=_int(request.GET["prospect"]))
+        # A scraped listing already used for a product can make another (Create another); it keeps its link.
+        prospect = get_object_or_404(_usable(organization).select_related("product"), pk=_int(request.GET["prospect"]))
         values, note = read_prospect(organization, prospect)
         return _review_prospect(request, organization, prospect, values, note)
     # Create listing → From a catalog link sends a link that isn't in Vimple yet: read it straight away.
@@ -80,17 +86,21 @@ def catalog_import(request):
         options = [url for url in request.POST.getlist("picture_option") if url][:10]
         chosen = [url for url in options if url in request.POST.getlist("picture")]
         form = ImportForm(request.POST, organization=organization, pictures=chosen, attributes=attributes)
-        prospect = _unlinked(organization).filter(pk=_int(request.POST.get("prospect"))).first()
+        prospect = _usable(organization).select_related("product").filter(pk=_int(request.POST.get("prospect"))).first()
         if form.is_valid():
             with transaction.atomic():
                 product = form.save()
-                if prospect is not None:
+                # Only a scraped listing with no product yet is linked; one already used keeps its product.
+                if prospect is not None and prospect.product_id is None:
                     prospect.product = product
                     prospect.save(update_fields=["product", "updated_at"])
             return redirect("catalog_product", pk=product.pk)
         return _review(request, organization, form, options, chosen, attributes, prospect=prospect)
     if start == "scraped":
         context["prospects"] = list(_unlinked(organization)[:200])
+        context["used_prospects"] = list(
+            _usable(organization).filter(product__isnull=False).select_related("product")[:200]
+        )
     return render(request, "meli/import.html", context)
 
 
