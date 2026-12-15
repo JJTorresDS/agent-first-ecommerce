@@ -106,6 +106,38 @@ class ComboPageTests(TestCase):
         row.save()
         self.assertContains(self.client.get(f"/catalog/combos/{row.pk}/"), 'id="combo-title-warning" hidden>')
 
+    def test_pictures_save_in_order_and_the_first_is_the_main_one(self):
+        from .images import set_images
+
+        set_images(self.first, ["https://cdn.example.com/30ml-a.jpg", "https://cdn.example.com/30ml-b.jpg"])
+        own = "https://cdn.example.com/kit-front.jpg"
+        response = self.post(pictures=f"{own}\nhttps://cdn.example.com/30ml-b.jpg\n{own}")
+        row = Combo.objects.get()
+        self.assertRedirects(response, f"/catalog/combos/{row.pk}/?saved=1")
+        self.assertEqual(list(row.images.values_list("url", flat=True)), [own, "https://cdn.example.com/30ml-b.jpg"])
+        self.assertEqual(row.image_url, own)
+        page = self.client.get(f"/catalog/combos/{row.pk}/")
+        # Its products' pictures, to see larger and tick into the list.
+        self.assertContains(page, 'data-combo-picture value="https://cdn.example.com/30ml-a.jpg"')
+        self.assertContains(page, f'data-combo-picture value="{IMAGE}"')
+        self.assertContains(page, '<div class="combo-pictures" data-zoom-group>', html=False)
+        self.assertContains(page, '<div class="picture-strip" data-zoom-group>', html=False)
+        from meli.drafts import pictures_of
+
+        self.assertEqual(pictures_of(row), [own, "https://cdn.example.com/30ml-b.jpg"])
+
+    def test_bad_or_no_pictures_save_nothing(self):
+        self.assertContains(self.post(pictures="not a url"), "Not a picture URL")
+        self.assertContains(self.post(pictures=""), "Add at least one picture")
+        many = "\n".join(f"https://cdn.example.com/{n}.jpg" for n in range(11))
+        self.assertContains(self.post(pictures=many), "at most 10 pictures")
+        self.assertFalse(Combo.objects.exists())
+        self.post()
+        row = Combo.objects.get()
+        self.assertContains(self.post(url=f"/catalog/combos/{row.pk}/", pictures="", title="Kit changed"), "Add at least one picture")
+        row.refresh_from_db()
+        self.assertEqual((row.title, row.image_url), ("Kit 885 30 ml + 100 ml", IMAGE))
+
     def test_another_organizations_product_cant_be_a_component(self):
         other = Organization.objects.create(name="Other")
         theirs = product(other, variant="50ML", code="900")

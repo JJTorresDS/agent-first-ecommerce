@@ -38,6 +38,7 @@ from .models import (
     ComboItem,
     CopyBlock,
     MasterProduct,
+    ProductImage,
     ProductModel,
     RootCategory,
     package_missing,
@@ -534,10 +535,26 @@ def combo_edit(request, pk=None):
     form = ComboForm(instance=instance)
     lines = [(item.product, item.quantity) for item in combo.items.select_related("product")] if combo else []
     line_errors = []
+    pictures = list(combo.images.filter(organization=organization).values_list("url", flat=True)) if combo else []
+    pictures_text = "\n".join(pictures or ([combo.image_url] if combo and combo.image_url else []))
+    pictures_error = ""
     if request.method == "POST":
-        form = ComboForm(request.POST, instance=instance)
+        # Pictures, its fields and its lines save together, all or nothing. The first picture is the main one.
+        data = request.POST.copy()
+        # A form without the pictures box (an older page) sends image_url: that one picture.
+        pictures_text = data.get("pictures") if "pictures" in data else data.get("image_url") or ""
+        urls = []
+        try:
+            urls = clean_urls(pictures_text.splitlines())
+        except ValidationError as error:
+            pictures_error = " ".join(error.messages)
+        else:
+            if not urls:
+                pictures_error = "Add at least one picture: the first is the main one."
+        data["image_url"] = urls[0] if urls else instance.image_url
+        form = ComboForm(data, instance=instance)
         lines, line_errors = read_combo_lines(request.POST, organization)
-        if form.is_valid() and not line_errors:
+        if form.is_valid() and not line_errors and not pictures_error:
             with transaction.atomic():
                 saved = form.save()
                 saved.items.all().delete()
@@ -547,7 +564,10 @@ def combo_edit(request, pk=None):
                         for product, quantity in lines
                     ]
                 )
+                set_images(saved, urls)
             return redirect(f"{reverse('catalog_combo', args=[saved.pk])}?saved=1")
+        if not pictures_error and "image_url" in form.errors:
+            pictures_error = " ".join(form.errors["image_url"])
     stock = _stock(organization)
     rows = [{"product": product, "quantity": quantity, "stock": stock.get(product.pk, 0)} for product, quantity in lines]
     can_make = min((row["stock"] // row["quantity"] for row in rows), default=0) if rows else 0
@@ -568,6 +588,10 @@ def combo_edit(request, pk=None):
             "can_make": can_make,
             "products": products,
             "package_flags": {name: True for name in package_missing(instance)},
+            "pictures": pictures,
+            "pictures_text": pictures_text,
+            "pictures_error": pictures_error,
+            "product_pictures": _product_pictures(organization, [product for product, _quantity in lines]),
             "ai": can_edit and ai_enabled(),
             "saved": request.GET.get("saved") == "1",
             "can_edit": can_edit,
@@ -575,12 +599,26 @@ def combo_edit(request, pk=None):
             "delete": deletion.card(
                 "This combo",
                 combo_blocked(combo),
-                ["Its lines go with it.", unlinked(combo)],
+                ["Its lines and pictures go with it.", unlinked(combo)],
                 archive=combo.status != Combo.Status.ARCHIVED,
             ) if can_edit and combo else None,
             "active_tab": "combos",
         },
     )
+
+
+def _product_pictures(organization, products):
+    """[(product, [urls])] for the combo's products, to pick from: each one's pictures, else its main one.
+    One query for all of them; this organization's only."""
+    if not products:
+        return []
+    urls = {}
+    for product_id, url in (
+        ProductImage.objects.filter(organization=organization, product__in=products)
+        .order_by("product_id", "position").values_list("product_id", "url")
+    ):
+        urls.setdefault(product_id, []).append(url)
+    return [(product, urls.get(product.pk) or [product.image_url]) for product in products if product.image_url or urls.get(product.pk)]
 
 
 @require_app(AppAccess.App.CATALOG)

@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 
-from .models import MAX_IMAGES, ProductImage
+from .models import MAX_IMAGES, Combo, ComboImage, ProductImage
 
 _URL = URLValidator(schemes=["http", "https"])
 
@@ -27,20 +27,21 @@ def clean_urls(urls):
 
 
 @transaction.atomic
-def set_images(product, urls):
-    """Replace a product's pictures. The first becomes image_url, so the two never disagree.
+def set_images(owner, urls):
+    """Replace a product's or combo's pictures. The first becomes image_url, so the two never disagree.
 
-    An empty list leaves image_url as it is (a product always has a main picture).
+    An empty list leaves image_url as it is (a product or combo always has a main picture).
     """
     urls = clean_urls(urls)
-    ProductImage.objects.filter(organization_id=product.organization_id, product=product).delete()
-    ProductImage.objects.bulk_create(
+    model, key = (ComboImage, "combo") if isinstance(owner, Combo) else (ProductImage, "product")
+    model.objects.filter(organization_id=owner.organization_id, **{key: owner}).delete()
+    model.objects.bulk_create(
         [
-            ProductImage(organization_id=product.organization_id, product=product, url=url, position=position)
+            model(organization_id=owner.organization_id, url=url, position=position, **{key: owner})
             for position, url in enumerate(urls)
         ]
     )
-    if urls and product.image_url != urls[0]:
-        product.image_url = urls[0]
-        product.save(update_fields=["image_url", "updated_at"])
+    if urls and owner.image_url != urls[0]:
+        owner.image_url = urls[0]
+        owner.save(update_fields=["image_url", "updated_at"])
     return urls

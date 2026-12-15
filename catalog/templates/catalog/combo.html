@@ -21,7 +21,6 @@
         {% include "_field.html" with field=form.status %}
         {% include "_field.html" with field=form.title wide=True %}
         <p class="warn-note wide" id="combo-title-warning"{% if not form.title.value or title_ok %} hidden{% endif %}>The title doesn't say Kit, Pack or Combo. Buyers may not see it's several items.</p>
-        {% include "_field.html" with field=form.image_url wide=True %}
         {% include "_field.html" with field=form.list_price %}
         {% include "_field.html" with field=form.currency %}
         {% include "_field.html" with field=form.description wide=True %}
@@ -47,6 +46,43 @@
         {% include "_field.html" with field=form.width_cm attention=package_flags.width_cm %}
         {% include "_field.html" with field=form.height_cm attention=package_flags.height_cm %}
       </fieldset>
+    </section>
+
+    <section class="card" id="pictures">
+      <h2>Pictures</h2>
+      {% if pictures %}
+        <div class="picture-strip" data-zoom-group>
+          {% for url in pictures %}<img class="thumb" src="{{ url }}" alt="Picture {{ forloop.counter }}" loading="lazy" data-zoom>{% endfor %}
+        </div>
+      {% endif %}
+      {% if pictures_error %}<p class="error">{{ pictures_error }}</p>{% endif %}
+      {% if can_edit %}
+        <div class="field">
+          <label for="id_pictures">Picture URLs, one per line. The first is the main picture; up to 10.</label>
+          <textarea id="id_pictures" name="pictures" rows="4">{{ pictures_text }}</textarea>
+        </div>
+        {% if product_pictures %}
+          <h3>From its products</h3>
+          <p class="muted">Click a picture to see it larger; tick it to add it to the list.</p>
+          <div class="combo-pictures" data-zoom-group>
+            {% for product, urls in product_pictures %}
+              <div class="combo-pictures-product">
+                <p><span class="sku">{{ product.sku }}</span> <span class="muted">{{ product.title }}</span></p>
+                <div class="picture-strip">
+                  {% for url in urls %}
+                    <figure class="combo-picture">
+                      <img class="thumb" src="{{ url }}" alt="{{ product.title }}, picture {{ forloop.counter }}" loading="lazy" data-zoom>
+                      <label class="check-label"><input type="checkbox" data-combo-picture value="{{ url }}"> Use</label>
+                    </figure>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="muted">Its products' pictures show here once the combo is saved with them.</p>
+        {% endif %}
+      {% endif %}
     </section>
 
     <section class="card">
@@ -164,6 +200,29 @@
           titleWarning.hidden = !text.trim() || /kit|pack|combo/.test(text);
         }
         if (title && titleWarning) title.addEventListener("input", checkTitle);
+
+        // Pictures: the URL box is the list. Ticking a product's picture adds it; unticking takes it out.
+        var picturesBox = document.getElementById("id_pictures");
+        var pictureChecks = document.querySelectorAll("[data-combo-picture]");
+        function pictureLines() {
+          return picturesBox.value.split("\n").map(function (line) { return line.trim(); }).filter(Boolean);
+        }
+        function syncPictureChecks() {
+          var lines = pictureLines();
+          pictureChecks.forEach(function (check) { check.checked = lines.indexOf(check.value) !== -1; });
+        }
+        if (picturesBox) {
+          pictureChecks.forEach(function (check) {
+            check.addEventListener("change", function () {
+              var lines = pictureLines().filter(function (line) { return line !== check.value; });
+              if (check.checked) lines.push(check.value);
+              picturesBox.value = lines.join("\n");
+              picturesBox.dispatchEvent(new Event("input", {bubbles: true}));
+            });
+          });
+          picturesBox.addEventListener("input", syncPictureChecks);
+          syncPictureChecks();
+        }
 
         // The AI button rewrites what's in the description box, or writes one when it's empty.
         var description = document.getElementById("id_description");

@@ -584,6 +584,32 @@ class ComboItem(TenantModel):
         super().save(*args, **kwargs)
 
 
+class ComboImage(TenantModel):
+    """One picture of a combo, by URL: typed, or one of its products'. Position 0 is the main one, also kept in
+    Combo.image_url. Write them through catalog.images.set_images, which keeps the two in step."""
+
+    combo = models.ForeignKey(Combo, on_delete=models.CASCADE, related_name="images")
+    url = models.URLField(max_length=1024, validators=[URLValidator(schemes=["http", "https"])])
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "catalog_combo_image"
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(fields=["combo", "position"], name="uniq_catalog_combo_image_position"),
+        ]
+
+    def __str__(self):
+        return self.url
+
+    def clean(self):
+        if self.combo_id and self.organization_id is None:
+            self.organization_id = self.combo.organization_id
+        _same_organization(self, "combo")
+        super().clean()
+
+
 class CopyBlock(TenantModel):
     """A piece of listing copy written once (who we are, why us, warnings) and placed in many descriptions.
 
