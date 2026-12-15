@@ -11,6 +11,12 @@
           <span>Product description</span>
           <button type="button" class="chip-add" aria-label="Add the product description">+</button>
         </li>
+        {% if is_combo %}
+          <li class="copy-chip" draggable="true" data-part="summary" data-title="Product summary" title="{{ summary_text|default:'Write it on the combo page.'|truncatechars:200 }}">
+            <span>Product summary</span>
+            <button type="button" class="chip-add" aria-label="Add the product summary">+</button>
+          </li>
+        {% endif %}
         {% for row in copy_blocks %}
           <li class="copy-chip" draggable="true" data-part="block:{{ row.pk }}" data-title="{{ row.title }}" title="{{ row.body|truncatechars:200 }}">
             <span>{{ row.title }}<small class="muted"> · {% if row.category %}{{ row.category.name }}{% else %}{{ row.get_kind_display }}{% endif %}</small></span>
@@ -38,7 +44,7 @@
           <input type="hidden" name="desc_part" value="{% if piece.type == 'block' %}block:{{ piece.block.pk }}{% else %}{{ piece.type }}{% endif %}">
           <div class="piece-head">
             <span class="piece-handle" aria-hidden="true">⋮⋮</span>
-            <strong>{% if piece.type == 'block' %}{{ piece.block.title }}{% elif piece.type == 'product' %}Product description{% else %}Free text{% endif %}</strong>
+            <strong>{% if piece.type == 'block' %}{{ piece.block.title }}{% elif piece.type == 'product' %}Product description{% elif piece.type == 'summary' %}Product summary{% else %}Free text{% endif %}</strong>
             <span class="piece-tools">
               <button type="button" class="link-button piece-up" aria-label="Move up">↑</button>
               <button type="button" class="link-button piece-down" aria-label="Move down">↓</button>
@@ -49,6 +55,8 @@
             <textarea name="desc_text" rows="{% if piece.text|length > 300 %}8{% else %}3{% endif %}" maxlength="{{ text_limit }}">{{ piece.text }}</textarea>
           {% elif piece.type == 'product' %}
             <p class="piece-body muted">{{ product_text|default:"The product has no description yet." }}</p>
+          {% elif piece.type == 'summary' %}
+            <p class="piece-body muted">{% if summary_text %}{{ summary_text }}{% else %}The combo has no product summary yet: write it on the combo page.{% endif %}</p>
           {% else %}
             <p class="piece-body muted">{{ piece.block.body }}</p>
           {% endif %}

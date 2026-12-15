@@ -235,6 +235,53 @@ def write_combo_description(title, lines, extra="", current=""):
     return str(answer.get("description") or "").strip()[:5000]
 
 
+COMBO_SUMMARY_PROMPT = (
+    "You write the product summary of a kit sold as one Mercado Libre listing, in Spanish (Argentina). It "
+    "goes after the kit's description, so buyers see at a glance what each product in the box is.\n"
+    "You get the kit's title and each product in it, in order: how many units, its title, brand, its own "
+    "description and its attributes.\n"
+    "Write the line \"Productos incluidos:\" and then exactly one bullet per product, in the order given, "
+    "each on its own line starting with \"• \": \"<units> x <short product name>: <summary>\". The summary is "
+    "one or two sentences (at most 280 characters) with what that product is and what sets it apart: for a "
+    "fragrance its type and concentration, its main notes and when to wear it; for anything else its use, "
+    "main features, materials or ingredients and size. Take every fact from that product's own description "
+    "and attributes, never from another product's, and never invent one. A product with no description gets "
+    "a short bullet from its title and attributes only.\n"
+    "Plain text, no markdown, no emojis, no ALL CAPS, no paragraph before or after the bullets. Use tú when "
+    "you address the buyer. Don't mention prices, discounts, shipping, warranties, invoices, stock, other "
+    "sellers, stores, links or contact details.\n"
+    "Return ONLY a JSON object: {\"summary\": \"...\"}."
+)
+
+
+def write_combo_summary(title, lines):
+    """A kit's product summary: one bullet per product from its own data. lines: [(product, quantity)] of one
+    organization. Only bullet lines (and the heading) are kept."""
+    components = []
+    for product, quantity in lines:
+        model = product.product_model
+        components.append(
+            {
+                "units": quantity,
+                "title": product.title[:200],
+                "brand": model.brand.name[:100],
+                "description": (model.description or "")[:2500],
+                "attributes": product.attributes or {},
+            }
+        )
+    answer = ai.complete_json(COMBO_SUMMARY_PROMPT, {"kit_title": (title or "")[:200], "products": components})
+    kept = []
+    for line in str(answer.get("summary") or "").splitlines():
+        line = line.strip()
+        if line.startswith(("•", "-", "*")):
+            kept.append("• " + line.lstrip("•-* ").strip())
+        elif line.rstrip(":").casefold() == "productos incluidos":
+            kept.append("Productos incluidos:")
+    if kept and not kept[0].startswith("Productos"):
+        kept.insert(0, "Productos incluidos:")
+    return "\n".join(kept)[:5000] if len(kept) > 1 else ""
+
+
 ADAPT_PROMPT = (
     "You prepare Mercado Libre listing attributes for a new product, in Spanish (Argentina), by adapting "
     "the attributes of one of the seller's own listings in the same category.\n"

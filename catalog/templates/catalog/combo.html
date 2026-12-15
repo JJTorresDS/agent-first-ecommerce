@@ -35,6 +35,17 @@
             <p class="muted" id="ai-note" hidden></p>
           </div>
         {% endif %}
+        {% include "_field.html" with field=form.product_summary wide=True %}
+        {% if ai %}
+          <div class="wide ai-row">
+            <button type="button" class="ai-button" id="combo-summary-ai" aria-label="Write the product summary with AI from each product's own description"
+              hx-post="{% url 'catalog_ai' 'combo_summary' %}" hx-include="#combo-form" hx-swap="none" hx-sync="this:drop"
+              data-ai-note="summary-ai-note" data-ai-map='{"product_summary": "id_product_summary"}'>
+              <span class="spinner htmx-indicator" aria-hidden="true"></span><span aria-hidden="true">✨</span> {% if form.product_summary.value %}Rewrite{% else %}Write{% endif %} the summary with AI
+            </button>
+            <p class="muted" id="summary-ai-note" hidden></p>
+          </div>
+        {% endif %}
         {% include "_field.html" with field=form.meli_category_id %}
         <div class="category-loader" hx-get="{% url 'meli_categories' %}" hx-trigger="load, input changed delay:600ms from:#id_title, change from:#id_meli_category_id" hx-include="#id_title, #id_meli_category_id" hx-target="this" hx-swap="innerHTML"></div>
       </fieldset>

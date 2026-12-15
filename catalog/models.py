@@ -483,6 +483,10 @@ class Combo(TenantModel):
     )
     currency = models.CharField(max_length=3, default="ARS", validators=[validate_currency])
     description = models.TextField(blank=True)
+    product_summary = models.TextField(
+        blank=True,
+        help_text="One bullet per product in the kit, from its own description. New listings add it after the description.",
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
     weight_g = models.PositiveIntegerField("Weight (g)", null=True, blank=True)
     length_cm = models.DecimalField(

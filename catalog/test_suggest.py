@@ -207,6 +207,39 @@ class ComboSuggestionTests(TestCase):
         self.client.force_login(member(self.organization, role=Membership.Role.CONTRIBUTOR, username="bea"))
         self.assertEqual(self.client.post("/catalog/ai/combo_description/", {}).status_code, 403)
 
+    def test_the_summary_wand_gives_one_bullet_per_product_from_its_own_description(self):
+        answer = (
+            "Aquí tenés el resumen.\nProductos incluidos:\n- 2 x Perfume 885 30 ml: Eau de parfum amaderada.\n"
+            "• 1 x Perfume 885 100 ml: El mismo aroma en tamaño grande."
+        )
+        fake = FakeMistral({"summary": answer})
+        with patch("vimple.ai.urlopen", side_effect=fake):
+            response = self.client.post(
+                "/catalog/ai/combo_summary/",
+                {"title": "Kit 885 x3", "combo_sku": [self.first.sku, self.second.sku], "combo_quantity": ["2", "1"]},
+            )
+        values = json.loads(response["HX-Trigger"])["ai-suggested"]["values"]
+        # Only the heading and the bullets are kept, each bullet as "• ".
+        self.assertEqual(values, {"product_summary": (
+            "Productos incluidos:\n• 2 x Perfume 885 30 ml: Eau de parfum amaderada.\n"
+            "• 1 x Perfume 885 100 ml: El mismo aroma en tamaño grande."
+        )})
+        sent = json.loads(fake.asked[0]["messages"][1]["content"])
+        self.assertEqual([(p["units"], p["description"]) for p in sent["products"]],
+                         [(2, "Eau de parfum amaderada."), (1, "Eau de parfum amaderada.")])
+        self.assertIn("exactly one bullet per product", fake.asked[0]["messages"][0]["content"])
+
+    def test_the_summary_wand_needs_products_and_an_editor(self):
+        fake = FakeMistral({"summary": "x"})
+        with patch("vimple.ai.urlopen", side_effect=fake):
+            response = self.client.post("/catalog/ai/combo_summary/", {"title": "Kit"})
+            self.assertEqual(json.loads(response["HX-Trigger"])["ai-suggested"]["message"], "Add the products first.")
+            lines = {"title": "Kit", "combo_sku": [self.first.sku, self.second.sku], "combo_quantity": ["1", "1"]}
+            empty = self.client.post("/catalog/ai/combo_summary/", lines)
+        self.assertEqual(json.loads(empty["HX-Trigger"])["ai-suggested"]["values"], {}, "no bullets, nothing filled")
+        self.client.force_login(member(self.organization, role=Membership.Role.CONTRIBUTOR, username="bea"))
+        self.assertEqual(self.client.post("/catalog/ai/combo_summary/", lines).status_code, 403)
+
     def test_the_description_in_the_box_is_rewritten_with_every_product(self):
         fake = FakeMistral({"description": "Este dúo…\n\nCaracterísticas principales:\n• Aroma 1: …"})
         lines = {"title": "Kit", "combo_sku": [self.first.sku, self.second.sku], "combo_quantity": ["1", "1"]}

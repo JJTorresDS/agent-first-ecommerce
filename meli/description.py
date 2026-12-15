@@ -53,9 +53,18 @@ def blocks_for(organization, listed):
     return sorted(rows, key=CopyBlock.kind_rank)
 
 
+def summary_of(listed):
+    """A combo's product summary (one bullet per product); "" for anything else."""
+    return (getattr(listed, "product_summary", "") or "") if isinstance(listed, Combo) else ""
+
+
 def default_parts(organization, listed):
-    """A new draft's description: the product's own text, then the blocks marked "Add to new listings"."""
-    return [{"product": True}] + [{"block": row.pk} for row in blocks_for(organization, listed) if row.default_on]
+    """A new draft's description: the product's own text, then the blocks marked "Add to new listings", then,
+    for a combo, its product summary at the end."""
+    parts = [{"product": True}] + [{"block": row.pk} for row in blocks_for(organization, listed) if row.default_on]
+    if isinstance(listed, Combo):
+        parts.append({"summary": True})
+    return parts
 
 
 def with_scraped(parts, prospect, listed):
@@ -79,6 +88,8 @@ def clean_parts(organization, parts):
             continue
         if part.get("product") is True:
             cleaned.append({"product": True})
+        elif part.get("summary") is True:
+            cleaned.append({"summary": True})
         elif part.get("block") in known:
             cleaned.append({"block": part["block"]})
         elif isinstance(part.get("text"), str) and part["text"].strip():
@@ -93,6 +104,8 @@ def parts_from(post, organization):
     for value in post.getlist("desc_part"):
         if value == "product":
             parts.append({"product": True})
+        elif value == "summary":
+            parts.append({"summary": True})
         elif value.startswith("block:") and value[6:].isdigit():
             parts.append({"block": int(value[6:])})
         elif value == "text":
@@ -111,6 +124,8 @@ def compose(draft, blocks=None):
     for part in draft.description_parts:
         if part.get("product"):
             pieces.append(description_of(draft.listed()))
+        elif part.get("summary"):
+            pieces.append(summary_of(draft.listed()))
         elif "block" in part and part["block"] in blocks:
             pieces.append(blocks[part["block"]].body)
         elif "text" in part:

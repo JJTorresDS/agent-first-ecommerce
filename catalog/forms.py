@@ -353,10 +353,10 @@ class ComboForm(TenantForm):
     class Meta:
         model = Combo
         fields = [
-            "code", "title", "image_url", "status", "list_price", "currency", "description",
+            "code", "title", "image_url", "status", "list_price", "currency", "description", "product_summary",
             "weight_g", "length_cm", "width_cm", "height_cm", "meli_category_id",
         ]
-        widgets = {"description": forms.Textarea(attrs={"rows": 4})}
+        widgets = {"description": forms.Textarea(attrs={"rows": 4}), "product_summary": forms.Textarea(attrs={"rows": 5})}
         help_texts = {"title": "Best with Kit, Pack or Combo in it: Kit Perfume 885 x2"}
 
     def __init__(self, *args, **kwargs):

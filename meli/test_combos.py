@@ -138,3 +138,31 @@ class ComboDraftTests(DraftTestCase):
         self.assertEqual(self.meli.descriptions, [{"plain_text": "Dos perfumes 885."}])
         self.assertEqual(MeliListing.objects.get(item_id="MLA900").combo, self.combo)
         self.assertContains(self.client.get("/catalog/meli/new/"), "· combo")
+
+    def test_the_product_summary_ends_a_new_combo_drafts_description(self):
+        summary = "Productos incluidos:\n• 1 x Perfume 885 30 ml: Amaderado.\n• 1 x Perfume 885 100 ml: Amaderado, grande."
+        self.combo.product_summary = summary
+        self.combo.save()
+        self.create()
+        draft = ListingDraft.objects.get(combo=self.combo)
+        self.assertEqual(draft.description_parts[0], {"product": True})
+        self.assertEqual(draft.description_parts[-1], {"summary": True})
+        from .description import compose
+
+        self.assertEqual(compose(draft), f"Dos perfumes 885.\n\n{summary}")
+        page = self.client.get(f"/catalog/meli/new/{draft.pk}/")
+        self.assertContains(page, 'data-part="summary"')
+        self.assertContains(page, "Product summary")
+        # Moved first by the seller: the order is theirs.
+        from django.http import QueryDict
+
+        from .description import parts_from
+
+        post = QueryDict(mutable=True)
+        post.setlist("desc_part", ["summary", "product"])
+        self.assertEqual(parts_from(post, self.organization), [{"summary": True}, {"product": True}])
+
+    def test_a_product_draft_has_no_summary_piece(self):
+        from .description import default_parts
+
+        self.assertNotIn({"summary": True}, default_parts(self.organization, self.product))

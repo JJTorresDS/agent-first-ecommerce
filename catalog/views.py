@@ -228,9 +228,9 @@ def ai_suggest(request, kind):
     """
     from vimple import ai
 
-    from .suggest import suggest_codes, write_combo_description, write_description
+    from .suggest import suggest_codes, write_combo_description, write_combo_summary, write_description
 
-    if kind not in {"codes", "description", "combo_description"}:
+    if kind not in {"codes", "description", "combo_description", "combo_summary"}:
         raise Http404
     organization, can_edit = _scope(request)
     if not can_edit:
@@ -242,7 +242,15 @@ def ai_suggest(request, kind):
     attributes = attributes_from(post)
     values, message = {}, ""
     try:
-        if kind == "combo_description":
+        if kind == "combo_summary":
+            lines, _errors = read_combo_lines(post, organization)
+            if not lines:
+                message = "Add the products first."
+            else:
+                values["product_summary"] = write_combo_summary(name, lines)
+                if not values["product_summary"]:
+                    values, message = {}, AI_FAILED
+        elif kind == "combo_description":
             lines, _errors = read_combo_lines(post, organization)
             if not lines:
                 message = "Add the products first."

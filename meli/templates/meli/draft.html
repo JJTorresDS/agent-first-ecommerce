@@ -188,6 +188,7 @@
         var part = piece.getAttribute("data-part");
         if (part === "text") return (piece.querySelector("textarea") || {}).value || "";
         if (part === "product") return bodies.product || "";
+        if (part === "summary") return bodies.summary || "";
         return bodies[part.slice(6)] || "";
       }
       function render() {
@@ -211,8 +212,10 @@
         var warnings = document.getElementById("description-warnings");
         warnings.innerHTML = "";
         found.forEach(function (text) { var li = document.createElement("li"); li.textContent = text; warnings.appendChild(li); });
-        var hasProduct = !!list.querySelector('.piece[data-part="product"]');
-        document.querySelectorAll('.copy-chip[data-part="product"]').forEach(function (chip) { chip.hidden = hasProduct; });
+        ["product", "summary"].forEach(function (part) {
+          var placed = !!list.querySelector('.piece[data-part="' + part + '"]');
+          document.querySelectorAll('.copy-chip[data-part="' + part + '"]').forEach(function (chip) { chip.hidden = placed; });
+        });
       }
       function makePiece(part, title, text) {
         var piece = document.createElement("li");
@@ -240,7 +243,7 @@
         } else {
           var body = document.createElement("p");
           body.className = "piece-body muted";
-          body.textContent = textOf(piece) || "The product has no description yet.";
+          body.textContent = textOf(piece) || (part === "summary" ? "The combo has no product summary yet: write it on the combo page." : "The product has no description yet.");
           piece.appendChild(body);
         }
         return piece;

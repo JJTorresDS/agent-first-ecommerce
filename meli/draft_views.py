@@ -13,7 +13,7 @@ from catalog.forms import attribute_rows, attributes_from
 from catalog.validators import validate_attributes
 from vimple.ai import enabled as ai_enabled
 
-from .description import LIMIT, TEXT_LIMIT, blocks_for, compose, default_parts, parts_from, with_scraped
+from .description import LIMIT, TEXT_LIMIT, blocks_for, compose, default_parts, parts_from, summary_of, with_scraped
 from .description import warnings as description_warnings
 from catalog.models import PACKAGE_FIELDS
 
@@ -396,6 +396,8 @@ def _description_context(organization, draft, parts):
     for part in parts:
         if part.get("product"):
             pieces.append({"type": "product"})
+        elif part.get("summary"):
+            pieces.append({"type": "summary"})
         elif "block" in part and part["block"] in by_id:
             pieces.append({"type": "block", "block": by_id[part["block"]]})
         elif "text" in part:
@@ -407,7 +409,10 @@ def _description_context(organization, draft, parts):
         "copy_kinds": CopyBlock.Kind.choices,
         "pieces": pieces,
         "product_text": description_of(listed),
-        "copy_bodies": {str(row.pk): row.body for row in by_id.values()} | {"product": description_of(listed)},
+        "summary_text": summary_of(listed),
+        "is_combo": draft.combo_id is not None,
+        "copy_bodies": {str(row.pk): row.body for row in by_id.values()}
+        | {"product": description_of(listed), "summary": summary_of(listed)},
         "preview": preview,
         "description_warnings": description_warnings(preview),
         "description_limit": LIMIT,
