@@ -1,13 +1,27 @@
-{% comment %}As one listing's product rows: ticked ones first (they stay ticked while searching), then the search's.{% endcomment %}
-{% if ticked or rows %}
-  <div class="table-scroll">
-    <table class="list group-pick">
-      <tbody>
-        {% for product in ticked %}{% include "meli/_group_pick_row.html" with checked=True %}{% endfor %}
-        {% for product in rows %}{% include "meli/_group_pick_row.html" with checked=False %}{% endfor %}
-      </tbody>
-    </table>
-  </div>
+{% comment %}As one listing's rows: products, then combos, each with its ticked ones first (they stay ticked while searching).{% endcomment %}
+{% if ticked or rows or ticked_combos or combos %}
+  {% if ticked or rows %}
+    <h3 class="pick-section">Products</h3>
+    <div class="table-scroll">
+      <table class="list group-pick">
+        <tbody>
+          {% for product in ticked %}{% include "meli/_group_pick_row.html" with checked=True %}{% endfor %}
+          {% for product in rows %}{% include "meli/_group_pick_row.html" with checked=False %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+  {% if ticked_combos or combos %}
+    <h3 class="pick-section">Combos</h3>
+    <div class="table-scroll">
+      <table class="list group-pick">
+        <tbody>
+          {% for combo in ticked_combos %}{% include "meli/_group_pick_combo.html" with checked=True %}{% endfor %}
+          {% for combo in combos %}{% include "meli/_group_pick_combo.html" with checked=False %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
 {% else %}
-  <p class="muted">{% if query %}No product matches “{{ query }}”.{% else %}No products yet.{% endif %}</p>
+  <p class="muted">{% if query %}No product or combo matches “{{ query }}”.{% else %}No products yet.{% endif %}</p>
 {% endif %}

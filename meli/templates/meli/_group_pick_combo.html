@@ -1,0 +1,6 @@
+<tr>
+  <td><input type="checkbox" name="combo" value="{{ combo.pk }}" form="group-pick-form" aria-label="Pick {{ combo.title }}"{% if checked %} checked{% endif %}></td>
+  <td class="thumb-cell">{% if combo.image_url %}<img class="thumb" src="{{ combo.image_url }}" alt="" loading="lazy">{% else %}<span class="thumb"></span>{% endif %}</td>
+  <td>{{ combo.title }}<br><span class="sku">{{ combo.sku }}</span></td>
+  <td><span class="pill">Combo</span></td>
+</tr>

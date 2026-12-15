@@ -8,7 +8,7 @@
   <div class="page-head">
     <h1>{{ group.family_name|default:"New listing" }}</h1>
   </div>
-  <p class="page-lead">These products go out as one Mercado Libre listing: buyers pick each one by its {{ group.variation_name|lower }}.</p>
+  <p class="page-lead">These products and combos go out as one Mercado Libre listing: buyers pick each one by its {{ group.variation_name|lower }}.</p>
 
   {% if not user_products %}
     <p class="warn-note">This Mercado Libre account doesn't use user products, so the items can't be grouped into one listing.</p>
@@ -51,7 +51,7 @@
     </section>
 
     <section class="card wide" id="group-items">
-      <h2>Products ({{ items|length }})</h2>
+      <h2>In this listing ({{ items|length }})</h2>
       <div class="family-strip" data-zoom-group aria-label="How buyers see the choices">
         {% for item in items %}
           <figure class="{% if item.repeated %}is-taken{% endif %}">
@@ -62,13 +62,13 @@
       </div>
       <div class="table-scroll">
         <table class="list group-items">
-          <thead><tr><th>Product</th><th>{{ group.variation_name }}</th><th>Title on Mercado Libre</th><th>Draft</th><th></th></tr></thead>
+          <thead><tr><th>Product or combo</th><th>{{ group.variation_name }}</th><th>Title on Mercado Libre</th><th>Draft</th><th></th></tr></thead>
           <tbody>
             {% for item in items %}
               <tr>
-                <td>{{ item.product.title }}<br><span class="sku">{{ item.product.sku }}</span>{% if mixed %} <span class="muted">{{ item.product.product_model.brand.name }}</span>{% endif %}</td>
+                <td>{{ item.listed.title }}<br><span class="sku">{{ item.listed.sku }}</span>{% if item.combo_id %} <span class="pill">Combo</span>{% elif mixed %} <span class="muted">{{ item.product.product_model.brand.name }}</span>{% endif %}</td>
                 <td>
-                  <input type="text" name="value-{{ item.pk }}" id="value-{{ item.pk }}" value="{{ item.value }}" data-original="{{ item.value }}" maxlength="255" aria-label="{{ group.variation_name }} for {{ item.product.sku }}"{% if item.repeated %} aria-invalid="true"{% endif %}{% if item.draft.locked %} disabled{% endif %} hx-preserve>
+                  <input type="text" name="value-{{ item.pk }}" id="value-{{ item.pk }}" value="{{ item.value }}" data-original="{{ item.value }}" maxlength="255" aria-label="{{ group.variation_name }} for {{ item.listed.sku }}"{% if item.repeated %} aria-invalid="true"{% endif %}{% if item.draft.locked %} disabled{% endif %} hx-preserve>
                   {% if item.repeated %}<span class="error">Repeated: each needs its own.</span>{% endif %}
                 </td>
                 <td class="muted" data-title-for="value-{{ item.pk }}">{{ item.title_preview }}</td>
@@ -85,7 +85,7 @@
           </tbody>
         </table>
       </div>
-      <p class="muted"><a href="{% url 'meli_drafts' %}?start=group&amp;group={{ group.pk }}">Add products</a> by ticking them on As one listing, with this group open.</p>
+      <p class="muted"><a href="{% url 'meli_drafts' %}?start=group&amp;group={{ group.pk }}">Add products or combos</a> by ticking them on As one listing, with this group open.</p>
     </section>
 
     <div class="actions wide">

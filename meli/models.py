@@ -1160,10 +1160,11 @@ class ListingGroup(models.Model):
 
 
 class ListingGroupItem(models.Model):
-    """One product in a group and the value buyers pick it by (the variation attribute's value)."""
+    """One product or combo in a group and the value buyers pick it by (the variation attribute's value)."""
 
     group = models.ForeignKey(ListingGroup, on_delete=models.CASCADE, related_name="items")
-    product = models.ForeignKey("catalog.MasterProduct", on_delete=models.CASCADE, related_name="+")
+    product = models.ForeignKey("catalog.MasterProduct", on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    combo = models.ForeignKey("catalog.Combo", on_delete=models.CASCADE, null=True, blank=True, related_name="+")
     value = models.CharField(max_length=255, blank=True)
     draft = models.ForeignKey(ListingDraft, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     position = models.PositiveSmallIntegerField(default=0)
@@ -1171,4 +1172,16 @@ class ListingGroupItem(models.Model):
     class Meta:
         db_table = "meli_listing_group_item"
         ordering = ["position", "pk"]
-        constraints = [models.UniqueConstraint(fields=["group", "product"], name="uniq_meli_group_product")]
+        constraints = [
+            models.UniqueConstraint(fields=["group", "product"], name="uniq_meli_group_product"),
+            models.UniqueConstraint(fields=["group", "combo"], name="uniq_meli_group_combo"),
+            models.CheckConstraint(
+                condition=models.Q(product__isnull=False, combo__isnull=True) | models.Q(product__isnull=True, combo__isnull=False),
+                name="meli_group_item_product_or_combo",
+            ),
+        ]
+
+    @property
+    def listed(self):
+        """What this item sells: its product, else its combo."""
+        return self.product if self.product_id else self.combo

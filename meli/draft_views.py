@@ -963,8 +963,6 @@ def meli_draft_from_combo(request, pk):
     """A regular listing draft for one combo, with SELLER_SKU = the combo's SKU."""
     from catalog.models import Combo
 
-    from .jobs import dispatch_drafts
-
     organization, can_edit = _scope(request)
     if not can_edit:
         return HttpResponseForbidden(READ_ONLY)
@@ -973,6 +971,14 @@ def meli_draft_from_combo(request, pk):
     if reason:
         return HttpResponseBadRequest(reason)
     template = _chosen_template(organization, request)
+    draft = combo_draft(organization, combo, request.user, template=template)
+    return _open_draft(organization, draft, template)
+
+
+def combo_draft(organization, combo, user, template=None, fields=None):
+    """A new regular draft for one combo, saved and sent to be checked. fields: a group's settings."""
+    from .jobs import dispatch_drafts
+
     draft = ListingDraft(
         organization=organization,
         kind=ListingDraft.Kind.COMBO,
@@ -981,12 +987,14 @@ def meli_draft_from_combo(request, pk):
         quantity=1,
         category_id=template.category_id if template else combo.meli_category_id,
         description_parts=default_parts(organization, combo),
-        created_by=request.user,
+        created_by=user,
     )
+    for name, value in (fields or {}).items():
+        setattr(draft, name, value)
     draft.status = ListingDraft.Status.CHECKING
     draft.save()
     dispatch_drafts(organization, "check", [draft.pk])
-    return _open_draft(organization, draft, template)
+    return draft
 
 
 def _save_to_product(product, attributes):

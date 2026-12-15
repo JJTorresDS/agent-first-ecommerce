@@ -20,12 +20,36 @@ def seller_nickname(organization):
     return (profile.nickname if profile else "") or ""
 
 
+def is_combo(listed):
+    from catalog.models import Combo
+
+    return isinstance(listed, Combo)
+
+
+def _item(group, listed, **fields):
+    """A group item for a product or a combo."""
+    return ListingGroupItem(group=group, **{"combo" if is_combo(listed) else "product": listed}, **fields)
+
+
+def _model_id(listed):
+    return None if is_combo(listed) else listed.product_model_id
+
+
+def _brand_id(listed):
+    """A combo has no brand of its own (it's sent as Generic): it counts as one brand apart."""
+    if is_combo(listed):
+        return "combo"
+    return listed.product_model.brand_id if listed.product_model_id else None
+
+
 def _value_for(product, attribute, same_model):
-    """What tells a product apart in the group: its own attribute value, else its variant (with its model's
-    name when the group mixes models)."""
+    """What tells an item apart in the group: its own attribute value, else its variant (with its model's
+    name when the group mixes models); a combo's title."""
     own = (product.attributes or {}).get(attribute)
     if own:
         return str(own)[:255]
+    if is_combo(product):
+        return product.title[:255]
     variant = (product.variant or "").replace("-", " ").strip().title()
     if same_model:
         return variant or product.title
@@ -34,11 +58,12 @@ def _value_for(product, attribute, same_model):
 
 
 def new_group(organization, products, user):
-    """A group for these products (this organization's, in the order given), prefilled as well as it can be."""
+    """A group for these products and combos (this organization's, in the order given), prefilled as well as it
+    can be."""
     products = [product for product in products if product.organization_id == organization.pk]
-    models = {product.product_model_id for product in products}
-    brands = {product.product_model.brand_id for product in products if product.product_model_id}
-    model = products[0].product_model if len(models) == 1 and products else None
+    models = {_model_id(product) for product in products}
+    brands = {_brand_id(product) for product in products} - {None}
+    model = products[0].product_model if len(models) == 1 and products and models != {None} else None
     categories = {product.listing_category_id for product in products if product.listing_category_id}
     group = ListingGroup(
         organization=organization,
@@ -55,22 +80,27 @@ def new_group(organization, products, user):
     with transaction.atomic():
         group.save()
         ListingGroupItem.objects.bulk_create([
-            ListingGroupItem(group=group, product=product, position=position,
-                             value=_value_for(product, group.variation_attribute, model is not None))
+            _item(group, product, position=position,
+                  value=_value_for(product, group.variation_attribute, model is not None))
             for position, product in enumerate(products)
         ])
     return group
 
 
 def add_products(group, products):
-    """More products into a group (those already in it are skipped)."""
-    have = set(group.items.values_list("product_id", flat=True))
+    """More products and combos into a group (those already in it are skipped)."""
+    have = {("combo", c) for c in group.items.exclude(combo=None).values_list("combo_id", flat=True)} | {
+        ("product", p) for p in group.items.exclude(product=None).values_list("product_id", flat=True)
+    }
     start = group.items.count()
-    same_model = group.product_model_id is not None and all(p.product_model_id == group.product_model_id for p in products)
+    same_model = group.product_model_id is not None and all(_model_id(p) == group.product_model_id for p in products)
+    fresh = [
+        p for p in products
+        if ("combo" if is_combo(p) else "product", p.pk) not in have and p.organization_id == group.organization_id
+    ]
     new = [
-        ListingGroupItem(group=group, product=product, position=start + offset,
-                         value=_value_for(product, group.variation_attribute, same_model))
-        for offset, product in enumerate(p for p in products if p.pk not in have and p.organization_id == group.organization_id)
+        _item(group, product, position=start + offset, value=_value_for(product, group.variation_attribute, same_model))
+        for offset, product in enumerate(fresh)
     ]
     ListingGroupItem.objects.bulk_create(new)
     return len(new)
@@ -78,10 +108,8 @@ def add_products(group, products):
 
 def mixed(group, items):
     """True when the group mixes models or brands: the hack path, where one brand for all is offered."""
-    products = [item.product for item in items]
-    return len({p.product_model_id for p in products}) > 1 or len(
-        {p.product_model.brand_id for p in products if p.product_model_id}
-    ) > 1
+    listed = [item.listed for item in items]
+    return len({_model_id(p) for p in listed}) > 1 or len({_brand_id(p) for p in listed} - {None}) > 1
 
 
 def repeated_values(items):
@@ -103,7 +131,7 @@ def draft_fields(group, item):
     brand = group.brand_override.strip()
     if brand:
         attributes["BRAND"] = GENERIC_BRAND if brand.casefold() == GENERIC.casefold() else brand
-        if brand.casefold() != GENERIC.casefold() and not item.product.gtin:
+        if brand.casefold() != GENERIC.casefold() and not getattr(item.listed, "gtin", ""):
             # Not Generic and no barcode: Mercado Libre wants a reason (the check says if it refuses it).
             attributes["EMPTY_GTIN_REASON"] = NO_GTIN_REASON
     return {
@@ -117,12 +145,12 @@ def draft_fields(group, item):
 
 
 def create_drafts(group, user):
-    """One draft per item: new ones through product_draft, unposted ones updated and checked again."""
-    from .draft_views import product_draft
+    """One draft per item: new ones through product_draft or combo_draft, unposted ones updated and checked again."""
+    from .draft_views import combo_draft, product_draft
     from .jobs import dispatch_drafts
 
     made, rechecked = [], []
-    items = list(group.items.select_related("product__product_model", "draft"))
+    items = list(group.items.select_related("product__product_model", "combo", "draft"))
     for item in items:
         fields = draft_fields(group, item)
         draft = item.draft
@@ -143,7 +171,10 @@ def create_drafts(group, user):
             draft.save()
             rechecked.append(draft.pk)
         elif draft is None:
-            draft = product_draft(group.organization, item.product, user, category_id=group.category_id, fields=fields)
+            if item.combo_id:
+                draft = combo_draft(group.organization, item.combo, user, fields=fields)
+            else:
+                draft = product_draft(group.organization, item.product, user, category_id=group.category_id, fields=fields)
             item.draft = draft
             item.save(update_fields=["draft"])
             made.append(draft)

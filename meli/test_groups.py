@@ -176,6 +176,71 @@ class GroupTests(TestCase):
         self.client.force_login(member(self.organization, role=Membership.Role.VIEWER, username="viewer"))
         self.assertEqual(self.client.post("/catalog/meli/groups/new/", {"model": self.model.pk}).status_code, 403)
 
+    def combos(self):
+        from catalog.test_combos import combo
+
+        return (
+            combo(self.organization, code="ANTIX2", title="Kit Antifaz x2", list_price=Decimal("15000"), meli_category_id="MLA417715"),
+            combo(self.organization, code="ANTIX3", title="Kit Antifaz x3", list_price=Decimal("21000"), meli_category_id="MLA417715"),
+        )
+
+    def test_combos_are_picked_like_products_and_go_out_as_one_listing(self, check):
+        two, three = self.combos()
+        pick = self.client.get("/catalog/meli/groups/pick/", {"q": "Kit"})
+        self.assertContains(pick, f'name="combo" value="{two.pk}"')
+        self.assertContains(pick, "COMBO-ANTIX3")
+        self.client.post("/catalog/meli/groups/new/", {"combo": [two.pk, three.pk]})
+        group = self.group()
+        self.assertEqual((group.category_id, group.brand_override), ("MLA417715", ""))
+        self.assertEqual([item.value for item in group.items.all()], ["Kit Antifaz x2", "Kit Antifaz x3"])
+        page = self.client.get(f"/catalog/meli/groups/{group.pk}/")
+        self.assertContains(page, "COMBO-ANTIX2")
+        self.client.post(f"/catalog/meli/groups/{group.pk}/", {
+            "action": "drafts", "family_name": "Kit Antifaz con gel", "category_id": "MLA417715",
+        })
+        drafts = ListingDraft.objects.order_by("pk")
+        self.assertEqual([(d.kind, d.combo_id, d.group_id) for d in drafts],
+                         [("combo", two.pk, group.pk), ("combo", three.pk, group.pk)])
+        self.assertEqual(drafts[0].family_name, "Kit Antifaz con gel")
+        self.assertEqual(drafts[0].attributes, {"COLOR": "Kit Antifaz x2"})
+        # Each combo goes out as a regular listing with the group's exact family name: Mercado Libre joins them.
+        bodies = []
+        for draft in drafts:
+            draft.category_schema = []
+            bodies.append(build_item(draft, defaults_for(self.organization), user_products=True))
+        self.assertEqual({body["family_name"] for body in bodies}, {"Kit Antifaz con gel"})
+        self.assertEqual({body["category_id"] for body in bodies}, {"MLA417715"})
+        self.assertNotIn("title", bodies[0])
+        self.assertNotIn("catalog_listing", bodies[0])
+        values = [{a["id"]: a.get("value_name") or a.get("value_id") for a in body["attributes"]} for body in bodies]
+        self.assertEqual([v["COLOR"] for v in values], ["Kit Antifaz x2", "Kit Antifaz x3"])
+        self.assertEqual([v["SELLER_SKU"] for v in values], ["COMBO-ANTIX2", "COMBO-ANTIX3"])
+        self.assertEqual({v["BRAND"] for v in values}, {GENERIC_BRAND_ID})
+
+    def test_products_and_combos_mix_in_one_group(self, check):
+        two, _three = self.combos()
+        self.client.post("/catalog/meli/groups/new/", {"product": [self.rosa.pk], "combo": [two.pk]})
+        group = self.group()
+        self.assertEqual(group.brand_override, "MOLIHAUS")
+        self.assertEqual({(i.product_id, i.combo_id) for i in group.items.all()}, {(self.rosa.pk, None), (None, two.pk)})
+        self.client.post("/catalog/meli/groups/new/", {"group": group.pk, "combo": [two.pk]})
+        self.assertEqual(group.items.count(), 2, "a combo already in the group isn't added twice")
+        self.client.post(f"/catalog/meli/groups/{group.pk}/", {
+            "action": "drafts", "family_name": "Antifaz", "category_id": "MLA417715", "brand_override": "MOLIHAUS",
+        })
+        self.assertEqual(ListingDraft.objects.get(combo=two).attributes["BRAND"], "MOLIHAUS")
+        self.assertEqual(ListingDraft.objects.filter(group=group).count(), 2)
+
+    def test_another_organizations_combos_stay_out(self, check):
+        from catalog.test_combos import combo
+
+        two, _three = self.combos()
+        other = shared_seller("Other", user_id="556")
+        theirs = combo(other, code="THEIRS", title="Kit Ajeno x2")
+        self.assertNotContains(self.client.get("/catalog/meli/groups/pick/", {"q": "Kit"}), "Kit Ajeno")
+        self.client.post("/catalog/meli/groups/new/", {"combo": [two.pk, theirs.pk]})
+        self.assertFalse(ListingGroup.objects.exists(), "one combo of ours isn't a group")
+
     def test_variation_options_put_mercado_libres_variation_fields_first(self, check):
         schema = [
             {"id": "MATERIAL", "name": "Material"},

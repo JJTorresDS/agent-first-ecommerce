@@ -35,6 +35,13 @@ def _products(organization, ids):
     return [found[pk] for pk in ids if pk in found]
 
 
+def _combos(organization, ids):
+    from catalog.models import Combo
+
+    found = {combo.pk: combo for combo in Combo.objects.filter(organization=organization, pk__in=ids)}
+    return [found[pk] for pk in ids if pk in found]
+
+
 def _ids(values):
     ids = []
     for value in values:
@@ -75,27 +82,33 @@ def group_start_context(organization, adding=None):
 
 @require_app(AppAccess.App.CATALOG)
 def meli_group_pick(request):
-    """The product rows to tick, searched; ticked ones stay listed first while searching."""
-    from catalog.models import MasterProduct
+    """The product and combo rows to tick, searched; ticked ones stay listed first while searching."""
+    from catalog.models import Combo, MasterProduct
 
     organization, can_edit = _scope(request)
     if not can_edit:
         return HttpResponseForbidden(READ_ONLY)
     ticked = _products(organization, _keys(request.GET.getlist("product"), MasterProduct))
+    ticked_combos = _combos(organization, _ids(request.GET.getlist("combo")))
     query = (request.GET.get("q") or "").strip()[:100]
     rows = MasterProduct.objects.filter(organization=organization).exclude(status="archived").select_related(
         "product_model__brand"
     )
+    combos = Combo.objects.filter(organization=organization).exclude(status=Combo.Status.ARCHIVED)
     if query:
         rows = rows.filter(Q(title__icontains=query) | Q(sku__icontains=query) | Q(product_model__name__icontains=query))
+        combos = combos.filter(Q(title__icontains=query) | Q(sku__icontains=query))
     rows = [row for row in rows.order_by("title")[:PICK_LIMIT] if row.pk not in {p.pk for p in ticked}]
-    return render(request, "meli/_group_pick.html", {"ticked": ticked, "rows": rows, "query": query})
+    combos = [row for row in combos.order_by("title")[:PICK_LIMIT] if row.pk not in {c.pk for c in ticked_combos}]
+    return render(request, "meli/_group_pick.html", {
+        "ticked": ticked, "rows": rows, "ticked_combos": ticked_combos, "combos": combos, "query": query,
+    })
 
 
 @require_app(AppAccess.App.CATALOG)
 @require_POST
 def meli_group_new(request):
-    """A new group from the ticked products, or from every variant of a model; or more products into a group."""
+    """A new group from the ticked products and combos, or from every variant of a model; or more into a group."""
     from catalog.models import MasterProduct, ProductModel
 
     organization, can_edit = _scope(request)
@@ -107,16 +120,18 @@ def meli_group_new(request):
             MasterProduct.objects.filter(organization=organization, product_model_id__in=models[:1])
             .exclude(status="archived").order_by("variant").values_list("pk", flat=True)
         )
+        combos = []
     else:
         ids = _keys(request.POST.getlist("product"), MasterProduct)
-    products = _products(organization, ids)
+        combos = _combos(organization, _ids(request.POST.getlist("combo")))
+    products = _products(organization, ids) + combos
     if request.POST.get("group"):
         group = get_object_or_404(ListingGroup, organization=organization, pk=request.POST["group"])
         added = add_products(group, products)
-        messages.success(request, f"{added} product{'s' if added != 1 else ''} added.")
+        messages.success(request, f"{added} added.")
         return redirect("meli_group", pk=group.pk)
     if len(products) < 2:
-        messages.warning(request, "Tick at least two products to list them together.")
+        messages.warning(request, "Tick at least two products or combos to list them together.")
         return redirect(f"{reverse('meli_drafts')}?start=group")
     group = new_group(organization, products, request.user)
     return redirect("meli_group", pk=group.pk)
@@ -155,7 +170,7 @@ def meli_group(request, pk):
     if not can_edit:
         return HttpResponseForbidden(READ_ONLY)
     group = get_object_or_404(ListingGroup.objects.select_related("product_model"), organization=organization, pk=pk)
-    items = list(group.items.select_related("product__product_model__brand", "draft"))
+    items = list(group.items.select_related("product__product_model__brand", "combo", "draft"))
     posted = group.posted()
     if request.method == "POST":
         action = request.POST.get("action")
@@ -165,7 +180,7 @@ def meli_group(request, pk):
             messages.success(request, "Group deleted. Its drafts stay in Drafts in progress.")
             return redirect(f"{reverse('meli_drafts')}?start=group")
         _save(request, group, items, posted)
-        items = list(group.items.select_related("product__product_model__brand", "draft"))
+        items = list(group.items.select_related("product__product_model__brand", "combo", "draft"))
         if action in ("drafts", "post"):
             problem = _problem(group, items)
             if problem:
@@ -208,8 +223,7 @@ def _context(organization, group, items, posted, user_products):
             .exclude(permalink="").values_list("item_id", "permalink")
         )
     for item in items:
-        product = item.product
-        item.picture = product.image_url
+        item.picture = item.listed.image_url
         item.repeated = item.value.strip().casefold() in repeated
         item.title_preview = f"{group.family_name.strip()} {item.value.strip()}".strip()
         draft = item.draft
