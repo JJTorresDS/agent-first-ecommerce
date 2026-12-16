@@ -9,7 +9,9 @@
     {% if can_edit %}<a class="accent" href="{% url 'catalog_copy_new' %}">New copy</a>{% endif %}
   </div>
   <p class="page-lead">Write copy once and reuse it in listing descriptions: who you are, why buy from you, shipping, warnings.</p>
-  {% if bulk and groups %}{% include "_bulk_bar.html" %}{% endif %}
+  {# A selection action swaps only this list (swap_region). #}
+  <div class="region" id="list-region">
+  {% if bulk and groups %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
   {% for label, rows in groups %}
     <section class="card flush">
       <h2 class="card-pad">{{ label }}</h2>
@@ -32,4 +34,5 @@
       {% if can_edit %}<p><a class="accent" href="{% url 'catalog_copy_new' %}">Write the first one</a></p>{% endif %}
     </div>
   {% endfor %}
+  </div>
 {% endblock %}

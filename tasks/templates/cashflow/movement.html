@@ -5,12 +5,12 @@
 {% block content %}
   {% with active_tab="movements" %}{% include "cashflow/_tabs.html" %}{% endwith %}
   <div class="page-head">
-    <h1>{{ movement.transaction_date|date:"Y-m-d" }} · {{ movement.currency }} {{ movement.amount }}</h1>
+    <h1 id="movement-title">{{ movement.transaction_date|date:"Y-m-d" }} · {{ movement.currency }} {{ movement.amount }}</h1>
     <a href="{% url 'cashflow' %}">Back to Cashflow</a>
   </div>
-  <section class="card">
+  <section class="card" id="movement-edit">
     {% if saved %}<p class="notice">Saved.</p>{% endif %}
-    <form method="post" class="form-grid">
+    <form method="post" class="form-grid" {% swap_region "movement-edit" also="movement-title" %}>
       {% csrf_token %}
       {% include "_field.html" with field=form.transaction_date %}
       {% include "_field.html" with field=form.document_type %}

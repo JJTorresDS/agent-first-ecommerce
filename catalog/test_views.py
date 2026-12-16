@@ -222,6 +222,26 @@ class CatalogFlowTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.title, "Only 885 EDP 30 ml")
 
+    def test_save_all_changes_swaps_only_its_cards(self):
+        item = product(self.organization, variant="30ML")
+        page = self.client.get(f"/catalog/products/{item.pk}/")
+        # The form posts as before; htmx keeps #product-edit (and the picture and title) from the answer.
+        self.assertContains(page, 'hx-target="#product-edit" hx-select="#product-edit"', html=False)
+        self.assertContains(page, 'hx-select-oob="#flash,#product-media,#product-title"', html=False)
+        self.assertContains(page, '<div id="flash">', html=False)
+        # The Stock and Mercado Libre loaders sit outside the region: a save doesn't run them again.
+        region = page.content.decode().split('id="product-edit"')[1].split('<div hx-get="/inventory/')[0]
+        self.assertNotIn("/inventory/products/", region)
+        saved = self.client.post(
+            f"/catalog/products/{item.pk}/",
+            {"title": "Only 885 EDP 30 ml", "status": "active", "list_price": "45000", "currency": "ARS", "pictures": IMAGE},
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_BOOSTED="true",
+            follow=True,
+        )
+        self.assertContains(saved, 'id="product-edit"', html=False)
+        self.assertContains(saved, "Product saved.")
+
     def test_filters_narrow_the_products(self):
         product(self.organization, variant="30ML", status="active")
         product(self.organization, variant="100ML")

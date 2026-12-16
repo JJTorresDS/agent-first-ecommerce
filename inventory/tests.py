@@ -279,12 +279,14 @@ class InventoryPageTests(TestCase):
         self.client.force_login(member(self.organization))
         url = f"/inventory/products/{self.item.pk}/"
         self.assertContains(self.client.get(url), "Depósito")
-        self.client.post(url, {"action": "count", "location": "own", "units": "8"})
+        first = self.client.post(url, {"action": "count", "location": "own", "units": "8"})
         self.client.post(url, {"action": "full", "units": "3", "note": "Envío 123"})
         card = self.client.post(url, {"action": "adjust", "kind": "damage", "units": "1", "note": "Broken"})
         self.assertContains(card, "Stock updated.")
-        # The page's Mercado Libre card reloads on it; a refused change fires nothing.
-        self.assertEqual(card["HX-Trigger"], "stock-changed")
+        # The page's Mercado Libre card reloads only when it can list or stop listing: the first count does,
+        # a change that leaves stock in the Depósito doesn't. A refused change fires nothing.
+        self.assertEqual(json.loads(first["HX-Trigger"]), {"stock-changed": {"listable": True}})
+        self.assertEqual(json.loads(card["HX-Trigger"]), {"stock-changed": {"listable": False}})
         self.assertEqual(ledger.on_hand(self.item), {OWN: 4, FULL: 3})
         bad = self.client.post(url, {"action": "full", "units": "0"})
         self.assertContains(bad, "Send at least one unit.")
@@ -294,6 +296,10 @@ class InventoryPageTests(TestCase):
         self.assertContains(movements, "Arrived at Full")
         self.assertNotContains(movements, "Broken")
         self.assertContains(self.client.get(f"/catalog/products/{self.item.pk}/"), f'hx-get="/inventory/products/{self.item.pk}/"')
+        emptied = self.client.post(url, {"action": "count", "location": "own", "units": "0"})
+        self.assertEqual(json.loads(emptied["HX-Trigger"]), {"stock-changed": {"listable": True}})
+        again = self.client.post(url, {"action": "count", "location": "own", "units": "0"})
+        self.assertEqual(json.loads(again["HX-Trigger"]), {"stock-changed": {"listable": False}})
 
     def test_a_contributor_sees_stock_but_cannot_change_it(self):
         self.client.force_login(member(self.organization, role=Membership.Role.CONTRIBUTOR))

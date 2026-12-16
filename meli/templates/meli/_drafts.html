@@ -1,7 +1,8 @@
 <section id="drafts" class="card flush"{% if busy %} hx-get="{% url 'meli_drafts' %}?poll=drafts" hx-trigger="every 3s" hx-target="#drafts" hx-select="#drafts" hx-swap="outerHTML"{% endif %}>
   {% if drafts %}
-    {# data-unapplied: base.html warns before leaving with a changed quantity box, and shows Apply changes. #}
-    <form method="post" action="{% url 'meli_drafts' %}" data-unapplied>
+    {# data-unapplied: base.html warns before leaving with a changed quantity box, and shows Apply changes.
+       swap_region: Apply, Post and Delete swap only this list. #}
+    <form method="post" action="{% url 'meli_drafts' %}" data-unapplied {% swap_region "drafts" %}>
       {% csrf_token %}
       <div class="table-scroll">
         <table class="list">

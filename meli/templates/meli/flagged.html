@@ -92,7 +92,7 @@
             {% if can_edit %}
               <div class="actions">
                 {% if ai %}
-                  <form method="post" class="inline">
+                  <form method="post" class="inline" {% swap_region "family-"|add:group.listings.0.item_id %}>
                     {% csrf_token %}
                     <input type="hidden" name="action" value="suggest">
                     <input type="hidden" name="items" value="{{ group.item_ids }}">

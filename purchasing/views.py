@@ -16,6 +16,7 @@ from accounts.models import AppAccess, can_edit_products, membership_for, user_c
 from catalog.models import MasterProduct
 from vimple import deletion
 from vimple.deletion import counted
+from vimple.regions import partial_request
 
 from .forms import PurchaseForm, SupplierForm, product_label, read_lines
 from .models import Purchase, PurchaseItem, Supplier
@@ -76,7 +77,7 @@ def purchases(request):
         "bulk": deletion.bulk("purchases", deletion.DELETE_ACTION) if can_edit else None,
         "active_tab": "purchases",
     }
-    template = "purchasing/_purchases.html" if request.headers.get("HX-Request") else "purchasing/purchases.html"
+    template = "purchasing/_purchases.html" if partial_request(request) else "purchasing/purchases.html"
     return render(request, template, context)
 
 

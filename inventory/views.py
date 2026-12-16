@@ -1,3 +1,5 @@
+import json
+
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -9,6 +11,7 @@ from django.utils.dateparse import parse_date
 from accounts.access import require_app
 from accounts.models import AppAccess, can_edit_products, membership_for
 from catalog.models import MasterProduct
+from vimple.regions import partial_request
 
 from . import ledger
 from .models import StockLocation, StockMovement
@@ -83,7 +86,7 @@ def stock(request):
         "can_edit": can_edit,
         "active_tab": "stock",
     }
-    template = "inventory/_stock.html" if request.headers.get("HX-Request") == "true" else "inventory/stock.html"
+    template = "inventory/_stock.html" if partial_request(request) else "inventory/stock.html"
     return render(request, template, context)
 
 
@@ -172,7 +175,7 @@ def movements(request):
         "can_edit": can_edit,
         "active_tab": "movements",
     }
-    template = "inventory/_movements.html" if request.headers.get("HX-Request") == "true" else "inventory/movements.html"
+    template = "inventory/_movements.html" if partial_request(request) else "inventory/movements.html"
     return render(request, template, context)
 
 
@@ -232,9 +235,12 @@ def product_stock(request, pk):
     organization, can_edit, by = _scope(request)
     product = get_object_or_404(MasterProduct, organization=organization, pk=pk)
     error = ""
+    before = None
+    opening = False
     if request.method == "POST":
         if not can_edit:
             return HttpResponseForbidden(READ_ONLY)
+        before = ledger.on_hand(product)[OWN]
         action = request.POST.get("action")
         try:
             units = int(request.POST.get("units") or "")
@@ -275,6 +281,8 @@ def product_stock(request, pk):
         },
     )
     if request.method == "POST" and not error:
-        # The product page's Mercado Libre card reads the stock too ("No stock in the Depósito to list"): it reloads.
-        response["HX-Trigger"] = "stock-changed"
+        # The product page's Mercado Libre card reads the stock too ("No stock in the Depósito to list"). It reloads
+        # only when that can change: the Depósito crossed zero, or this count started the inventory.
+        listable = opening or (before < 1) != (units[OWN] < 1)
+        response["HX-Trigger"] = json.dumps({"stock-changed": {"listable": bool(listable)}})
     return response

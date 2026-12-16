@@ -13,7 +13,7 @@
       {# Templates live on their own tab; a row polled while it became one says where it went. #}
       <br><a class="pill" href="{% url 'meli_templates' %}">Template · {{ row.template.category_id }}</a>
     {% elif can_edit and row.category_id and row.status != "closed" and not row.catalog_listing and row.catalog_state != "twin" %}
-      <form method="post" action="{% url 'meli_listings' %}" class="inline" onsubmit="return confirm('This pauses the listing on Mercado Libre so it can\'t sell, and makes it the template for {{ row.category_id }}. It moves to the Templates tab. Continue?')">
+      <form method="post" action="{% url 'meli_listings' %}" class="inline" data-confirm="This pauses the listing on Mercado Libre so it can't sell, and makes it the template for {{ row.category_id }}. It moves to the Templates tab. Continue?" {% swap_region "list-region" %}>
         {% csrf_token %}
         <input type="hidden" name="action" value="template">
         <input type="hidden" name="listing" value="{{ row.pk }}">
@@ -84,7 +84,7 @@
   <td class="num">{{ row.sold_quantity|default_if_none:"" }}</td>
   <td class="num">
     {% if can_edit and row.product_id %}
-      <form method="post" action="{% url 'meli_listings' %}" class="inline units-form">
+      <form method="post" action="{% url 'meli_listings' %}" class="inline units-form" {% swap_region "list-region" %}>
         {% csrf_token %}
         <input type="hidden" name="action" value="units">
         <input type="hidden" name="listing" value="{{ row.pk }}">

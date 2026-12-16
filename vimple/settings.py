@@ -143,6 +143,7 @@ TEMPLATES = [
                 "accounts.context_processors.nav",
                 "accounts.context_processors.flash",
             ],
+            "builtins": ["vimple.regions"],
         },
     },
 ]

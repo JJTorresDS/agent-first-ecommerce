@@ -10,6 +10,7 @@
   </div>
   <p class="page-lead">One paused listing per category that new listings copy their characteristics from.</p>
 
+  <div class="region" id="templates-list">
   {% if not templates %}
     <div class="card empty">
       <p>No templates yet.</p>
@@ -56,7 +57,7 @@
                       </form>
                       <br>
                     {% endif %}
-                    <form method="post" action="{% url 'meli_template_stop' template.pk %}" class="inline">
+                    <form method="post" action="{% url 'meli_template_stop' template.pk %}" class="inline" {% swap_region "templates-list" %}>
                       {% csrf_token %}
                       <button type="submit" class="link-button{% if template.catalog %} danger-link{% endif %}" title="Only the mark goes: the listing stays paused on Mercado Libre">Stop using as template</button>
                     </form>
@@ -69,4 +70,5 @@
       </table>
     </div>
   {% endif %}
+  </div>
 {% endblock %}

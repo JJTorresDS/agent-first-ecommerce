@@ -120,7 +120,7 @@ class ProductDraftTests(PerfumeDraftCase):
         self.product.save()
         actions = self.client.get(f"/catalog/meli/products/{self.product.pk}/")
         self.assertContains(actions, "Fill in the package weight and size first.")
-        self.assertContains(actions, f'hx-get="/catalog/meli/products/{self.product.pk}/ready/"')
+        self.assertContains(actions, f'hx-get="/catalog/meli/products/{self.product.pk}/ready/?place=product"')
         self.assertNotContains(actions, "Create Mercado Libre listing")
         self.assertEqual(self.create().status_code, 400)
         self.assertFalse(ListingDraft.objects.exists())

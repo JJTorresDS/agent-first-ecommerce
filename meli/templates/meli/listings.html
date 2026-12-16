@@ -60,8 +60,11 @@
         </select>
       </div>
     </form>
-    {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+    {# Actions (selection, a row's forms, the Pause/Edit dialogs) swap only this list (swap_region). #}
+    <div class="region" id="list-region">
+    {% if bulk %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
     {% include "meli/_listings.html" %}
+    </div>
     {% if can_edit and connected %}{% include "meli/_status_dialog.html" %}{% include "meli/_edit_dialog.html" %}{% endif %}
     {% include "meli/_history_dialog.html" %}
   {% endif %}

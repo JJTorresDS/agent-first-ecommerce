@@ -8,10 +8,11 @@
   <p class="page-lead">Codes go into every new SKU: <span class="sku">ROOT-CATEGORY-BRAND-MODEL-VARIANT</span>. A code can't change once a SKU uses it; the name can.</p>
   <div class="two-cards">
     {% for kind, title, example_name, example_code, rows, form, editing, bulk in sections %}
-      <section class="card">
+      {% with region="codes-"|add:kind %}
+      <section class="card" id="{{ region }}">
         <h2>{{ title }}</h2>
         {% if rows %}
-          {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+          {% if bulk %}{% include "_bulk_bar.html" with bulk_region=region %}{% endif %}
           <table class="list">
             <thead><tr>{% if bulk %}{% include "_bulk_all.html" %}{% endif %}{% if kind == "category" %}<th>Root</th>{% endif %}<th>Code</th><th>Name</th><th class="num">{% if kind == "root" %}Categories{% else %}Models{% endif %}</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
             <tbody>
@@ -33,7 +34,7 @@
                           {% if row.model_count %}
                             <p class="muted">Used by {{ row.model_count }} {% if kind == "root" %}categor{{ row.model_count|pluralize:"y,ies" }}{% else %}model{{ row.model_count|pluralize }}{% endif %}, so it can't be deleted.</p>
                           {% else %}
-                            <form method="post" onsubmit="return confirm('Delete {{ row.name|escapejs }}? This can\'t be undone.')">
+                            <form method="post" data-confirm="Delete {{ row.name }}? This can't be undone." {% swap_region region %}>
                               {% csrf_token %}
                               <input type="hidden" name="kind" value="{{ kind }}">
                               <input type="hidden" name="id" value="{{ row.pk }}">
@@ -56,6 +57,7 @@
           {% include "catalog/_code_form.html" with form=form row_id="" button="Add" %}
         {% endif %}
       </section>
+      {% endwith %}
     {% endfor %}
   </div>
 {% endblock %}

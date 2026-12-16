@@ -1,7 +1,8 @@
 {% comment %}
   The Fill in dialog (meli/ready_views.py). A [data-ready] button loads its form by htmx into
   #ready-dialog-body and opens it. On a draft page a save fires product-ready: the dialog closes,
-  #ready-notice says what's left, and the quantity's max follows the new stock.
+  #ready-notice says what's left, and the quantity's max follows the new stock. On the product page
+  product-ready also carries the saved fields, written into #product-form.
 {% endcomment %}
 <dialog class="modal" id="ready-dialog" aria-labelledby="ready-dialog-title">
   <div id="ready-dialog-body"></div>
@@ -33,6 +34,17 @@
       }
       var button = document.querySelector("#ready-notice [data-ready]");
       if (button) button.hidden = event.detail.done;
+      // The product page: its form shows what the dialog saved, as saved (no reload).
+      var fields = event.detail.fields || {};
+      Object.keys(fields).forEach(function (id) {
+        var box = document.getElementById(id);
+        if (!box) return;
+        box.value = fields[id];
+        box.defaultValue = fields[id];
+        if (box.hasAttribute("data-original")) box.setAttribute("data-original", fields[id]);
+        var field = box.closest(".needs-attention");
+        if (field && fields[id] !== "") field.classList.remove("needs-attention");
+      });
     });
   })();
 </script>

@@ -3,13 +3,15 @@
 {% block title %}Members{% endblock %}
 
 {% block content %}
+  {# Adding, a role change or a removal swaps only the members (swap_region). #}
+  <div class="region" id="members-region">
   <section class="card">
     <h1>Members</h1>
     <p>A person can sign in only with a Gmail account. Vimple does not check the address or send an invitation. Tell them to sign up.</p>
     {% if error %}
       <p class="error">{{ error }}</p>
     {% endif %}
-    <form method="post" action="{% url 'members' %}">
+    <form method="post" action="{% url 'members' %}" {% swap_region "members-region" %}>
       {% csrf_token %}
       <input type="hidden" name="action" value="add">
       <label class="muted" for="emails">Email</label>
@@ -42,7 +44,7 @@
               {% if member.role == owner_role %}
                 Owner
               {% else %}
-                <form method="post" action="{% url 'members' %}">
+                <form method="post" action="{% url 'members' %}" {% swap_region "members-region" %}>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="role">
                   <input type="hidden" name="membership" value="{{ member.pk }}">
@@ -56,7 +58,7 @@
             </td>
             <td>
               {% if member.role != owner_role %}
-                <form method="post" action="{% url 'members' %}">
+                <form method="post" action="{% url 'members' %}" {% swap_region "members-region" %}>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="remove">
                   <input type="hidden" name="membership" value="{{ member.pk }}">
@@ -77,4 +79,5 @@
     </table>
     </div>
   </section>
+  </div>
 {% endblock %}

@@ -6,16 +6,14 @@
   {% include "catalog/_tabs.html" %}
   <p class="crumb"><a href="{% url 'catalog_model' product.product_model.pk %}">{{ product.product_model.name }}</a></p>
   <div class="page-head">
-    <h1>{{ product.title }}</h1>
+    <h1 id="product-title">{{ product.title }}</h1>
     <div class="head-actions">
       <span class="sku sku-lg">{{ product.sku }}</span>
       {% if can_edit %}<a class="button" href="{% url 'catalog_new' %}">New model</a>{% endif %}
     </div>
   </div>
-  {% if saved %}<p class="notice">Product saved.</p>{% endif %}
-
   <div class="product-layout">
-    <div class="product-media">
+    <div class="product-media" id="product-media">
       <img src="{{ product.image_url }}" alt="{{ product.title }}">
       <dl class="facts">
         <div><dt>Brand</dt><dd>{{ product.product_model.brand.name }}</dd></div>
@@ -32,7 +30,10 @@
     </div>
 
     <div class="product-main">
-      <form method="post" class="card" id="product-form">
+      {# Save all changes swaps only #product-edit (and the picture and title): Stock and Mercado Libre stay. #}
+      <div class="region" id="product-edit">
+      {% if saved %}<p class="notice">Product saved.</p>{% endif %}
+      <form method="post" class="card" id="product-form" {% swap_region "product-edit" also="product-media product-title" %}>
         {% csrf_token %}
         <h2>Listing</h2>
         {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
@@ -90,6 +91,7 @@
           <button class="accent" type="submit" form="product-form">Save all changes</button>
         </div>
       {% endif %}
+      </div>
 
       <div hx-get="{% url 'inventory_product' product.pk %}" hx-trigger="load" hx-swap="outerHTML">
         <section class="card" id="stock-card"><h2 id="stock">Stock</h2><p class="muted"><span class="spinner" aria-hidden="true"></span> Loading…</p></section>

@@ -1,4 +1,4 @@
-<form method="post" class="code-form">
+<form method="post" class="code-form"{% if region %} {% swap_region region %}{% endif %}>
   {% csrf_token %}
   <input type="hidden" name="kind" value="{{ kind }}">
   {% if row_id %}<input type="hidden" name="id" value="{{ row_id }}">{% endif %}

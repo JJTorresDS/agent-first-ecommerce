@@ -20,7 +20,9 @@
     </div>
     <div><button type="submit">Search</button></div>
   </form>
-  {% include "_bulk_bar.html" %}
+  {# Link, Dismiss, a selection and a Fill in save swap only this list (swap_region; product-ready reads it again). #}
+  <div id="scraped-list" hx-get="{{ request.get_full_path }}" hx-trigger="product-ready from:body" hx-select="#scraped-list" hx-swap="outerHTML" hx-disinherit="*">
+  {% include "_bulk_bar.html" with bulk_region="scraped-list" %}
   {% if prospects %}
     <datalist id="scraped-products">{% for sku, title in products %}<option value="{{ sku }}">{{ title|default:sku }}</option>{% endfor %}</datalist>
     <div class="table-scroll">
@@ -54,7 +56,7 @@
               <td class="num">{% if prospect.price is not None %}ARS {{ prospect.price }}{% else %}—{% endif %}</td>
               <td>
                 {% if prospect.product %}<a href="{% url 'catalog_product' prospect.product_id %}"><span class="sku">{{ prospect.product.sku }}</span></a>{% endif %}
-                <form method="post" action="{% url 'meli_drafts' %}" class="scraped-link">
+                <form method="post" action="{% url 'meli_drafts' %}" class="scraped-link" {% swap_region "scraped-list" %}>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="scraped_link">
                   <input type="hidden" name="prospect" value="{{ prospect.pk }}">
@@ -92,13 +94,13 @@
                     <button type="submit" title="Post it without a Vimple product: its title, photos, price and category, your quantity and package. Link a product later.">Fast publish</button>
                   </form>
                 {% endif %}
-                <form method="post" action="{% url 'meli_drafts' %}" id="scraped-category-{{ prospect.pk }}" hidden>
+                <form method="post" action="{% url 'meli_drafts' %}" id="scraped-category-{{ prospect.pk }}" hidden {% swap_region "scraped-list" %}>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="scraped_category">
                   <input type="hidden" name="prospect" value="{{ prospect.pk }}">
                   <input type="hidden" name="next" value="{{ back }}">
                 </form>
-                <form method="post" action="{% url 'meli_drafts' %}">
+                <form method="post" action="{% url 'meli_drafts' %}" {% swap_region "scraped-list" %}>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="{% if prospect.status == 'dismissed' %}scraped_restore{% else %}scraped_dismiss{% endif %}">
                   <input type="hidden" name="prospect" value="{{ prospect.pk }}">
@@ -116,4 +118,5 @@
   {% else %}
     <p>{% if filtered %}No scraped listings match.{% else %}Nothing pending. Dismissed ones are under Show → Dismissed.{% endif %}</p>
   {% endif %}
+  </div>
 {% endif %}

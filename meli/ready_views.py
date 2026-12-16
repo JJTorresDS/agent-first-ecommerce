@@ -2,8 +2,10 @@
 from a dialog on the draft page or the scraped listings tab, without leaving it.
 
 GET answers the dialog's form; POST saves to the product (stock as a Depósito count through the
-ledger) and answers 204: HX-Refresh on the scraped tab, HX-Trigger product-ready on a draft page,
-which keeps the draft's unsaved fields.
+ledger) and answers 204 with HX-Trigger product-ready: the dialog closes, the scraped tab's list reads itself
+again, a draft page keeps its unsaved fields. On the product page product-ready also carries the saved values
+(its form takes them in the browser) and stock-changed, so the Stock and Mercado Libre cards reload alone.
+Nothing reloads the page.
 """
 
 import json
@@ -82,7 +84,8 @@ def meli_product_ready(request, pk):
     if not can_edit:
         return HttpResponseForbidden(READ_ONLY)
     product = get_object_or_404(MasterProduct, organization=organization, pk=pk)
-    place = "draft" if request.GET.get("place", request.POST.get("place")) == "draft" else "list"
+    place = request.GET.get("place", request.POST.get("place"))
+    place = place if place in ("draft", "product") else "list"
     found = gaps(organization, product)
     form = ReadyForm(request.POST or None, instance=product, found=found)
     if request.method == "POST" and form.is_valid():
@@ -99,16 +102,21 @@ def meli_product_ready(request, pk):
         except ValidationError as failure:
             form.add_error(None, failure)
         else:
-            if place == "list":
-                # The scraped tab's rows read their reasons again.
-                response = HttpResponse(status=204)
-                response["HX-Refresh"] = "true"
-                return response
+            # The scraped tab's list (#scraped-list) reads its rows again on product-ready: no reload.
             after = gaps(organization, product)
+            ready = {"dialog": "ready-dialog", "available": after["units"], "done": not needs_anything(after)}
+            events = {"product-ready": ready}
+            if place == "product":
+                # The product page stays: its form takes the saved values in the browser, the Stock card and
+                # the Mercado Libre card read themselves again. No reload.
+                ready["fields"] = {
+                    f"id_{name}": "" if form.cleaned_data.get(name) is None else str(form.cleaned_data[name])
+                    for name in form.fields
+                    if name != "units"
+                }
+                events["stock-changed"] = {"listable": True, "refresh": bool(units)}
             response = HttpResponse(status=204)
-            response["HX-Trigger"] = json.dumps(
-                {"product-ready": {"dialog": "ready-dialog", "available": after["units"], "done": not needs_anything(after)}}
-            )
+            response["HX-Trigger"] = json.dumps(events)
             return response
     return render(
         request,

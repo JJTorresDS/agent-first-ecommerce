@@ -1,11 +1,15 @@
-{# A saved stock change on the page (Stock card: Adjust, Count, Send to Full) fires stock-changed: the card reads it again. #}
-<div class="listing-actions" id="listing-actions" hx-get="{% url 'meli_product_actions' product.pk %}" hx-trigger="stock-changed from:body" hx-swap="outerHTML" hx-disinherit="*">
+{% comment %}
+  The card reads itself again when what it shows can change: a stock change that crossed zero in the Depósito
+  or started the inventory (stock-changed {listable}), or a save of the product's fields (region-saved product-edit:
+  price, package). Any other stock change sends no request.
+{% endcomment %}
+<div class="listing-actions" id="listing-actions" hx-get="{% url 'meli_product_actions' product.pk %}" hx-trigger="stock-changed[detail.listable] from:body, region-saved[detail.region=='product-edit'] from:body" hx-swap="outerHTML" hx-disinherit="*">
   <p class="muted">Mercado Libre: {% include "meli/_listed_link.html" with summary=listing_summary pk=listed.pk %}</p>
   {% include "meli/_listed_dialog.html" %}
   {% if progress %}{% include "meli/_product_progress.html" %}{% endif %}
   {% if can_edit %}
     {% if reason %}
-      <p class="{% if package_first %}warn-note{% else %}muted{% endif %}">{{ reason }}{% if fixable %} <button type="button" class="link-button" data-ready hx-get="{% url 'meli_product_ready' product.pk %}" hx-target="#ready-dialog-body" hx-swap="innerHTML">Fill in</button>{% endif %}</p>
+      <p class="{% if package_first %}warn-note{% else %}muted{% endif %}">{{ reason }}{% if fixable %} <button type="button" class="link-button" data-ready hx-get="{% url 'meli_product_ready' product.pk %}?place=product" hx-target="#ready-dialog-body" hx-swap="innerHTML">Fill in</button>{% endif %}</p>
       {% if fixable %}{% include "meli/_ready_dialog.html" %}{% endif %}
     {% else %}
       <form method="post" action="{% url 'meli_draft_from_product' product.pk %}" class="head-actions">

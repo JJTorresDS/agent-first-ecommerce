@@ -50,8 +50,11 @@
       <input id="amount_confidence_to" type="number" name="amount_confidence_to" min="0" max="1" step="0.001" value="{{ amount_confidence_to }}">
     </div>
   </form>
-  {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+  {# A selection action swaps only this list (swap_region). #}
+  <div class="region" id="list-region">
+  {% if bulk %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
   {% include "cashflow/_results.html" %}
+  </div>
   <script>
     function fitDescriptions() {
       document.querySelectorAll("#cashflow-table .description-text.clamped").forEach(function (text) {

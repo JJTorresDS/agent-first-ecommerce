@@ -14,6 +14,7 @@ from accounts.access import require_app
 from accounts.models import AppAccess, can_manage_members, membership_for
 
 from vimple import deletion
+from vimple.regions import partial_request
 
 from . import drive
 from .forms import CashflowMovementForm
@@ -142,7 +143,7 @@ def cashflow_list(request):
     context = {"movements": page.object_list, "page_obj": page, "bulk": bulk, **filters}
     template = (
         "cashflow/_results.html"
-        if request.headers.get("HX-Request")
+        if partial_request(request)
         else "cashflow/list.html"
     )
     return render(request, template, context)
@@ -294,7 +295,7 @@ def cashflow_settings(request):
     if membership is None:
         return redirect("organization_setup")
     parser_settings = _parser_settings(membership.organization)
-    if request.headers.get("HX-Request") and request.method == "GET":
+    if partial_request(request) and request.method == "GET":
         context = _settings_context(request, membership, parser_settings)
         return render(request, "cashflow/_parser_status.html", context)
     if request.method == "POST":

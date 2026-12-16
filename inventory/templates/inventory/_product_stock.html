@@ -1,4 +1,5 @@
-<section class="card" id="stock-card">
+{# The Fill in dialog's count fires stock-changed {refresh}: the card reads itself again. Its own saves swap it already. #}
+<section class="card" id="stock-card" hx-get="{% url 'inventory_product' product.pk %}" hx-trigger="stock-changed[detail.refresh] from:body" hx-swap="outerHTML">
   <h2 id="stock">Stock</h2>
   {% if saved %}<p class="notice">Stock updated.</p>{% endif %}
   {% if error %}<p class="error">{{ error }}</p>{% endif %}

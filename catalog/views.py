@@ -28,6 +28,7 @@ from .forms import (
 )
 from vimple import deletion
 from vimple.ai import enabled as ai_enabled
+from vimple.regions import partial_request
 
 from .deletion import code_blocked, combo_blocked, model_blocked, product_blocked, unlinked
 from .images import clean_urls, set_images
@@ -105,7 +106,7 @@ def products(request):
         "bulk": deletion.bulk("products", deletion.ARCHIVE_ACTION, deletion.DELETE_ACTION) if can_edit else None,
         "active_tab": "products",
     }
-    template = "catalog/_products.html" if request.headers.get("HX-Request") else "catalog/products.html"
+    template = "catalog/_products.html" if partial_request(request) else "catalog/products.html"
     return render(request, template, context)
 
 

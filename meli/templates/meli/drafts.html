@@ -99,10 +99,11 @@
   <h2 class="section-title">Drafts in progress</h2>
   {% include "meli/_drafts.html" %}
 
-  <details class="card defaults-card"{% if defaults_form.errors %} open{% endif %}>
+  <details class="card defaults-card" id="draft-defaults"{% if defaults_form.errors %} open{% endif %}>
     <summary><h2>Defaults for new listings</h2></summary>
     <p class="muted">Each draft uses these unless you untick "Use the defaults" on it. In-person pickup is always off.</p>
-    <form method="post" class="form-grid">
+    {# Saving rechecks the drafts that follow the defaults: the list comes back with them. #}
+    <form method="post" class="form-grid" {% swap_region "draft-defaults" also="drafts" %}>
       {% csrf_token %}
       <input type="hidden" name="action" value="defaults">
       <fieldset class="form-grid wide"{% if not can_edit %} disabled{% endif %}>

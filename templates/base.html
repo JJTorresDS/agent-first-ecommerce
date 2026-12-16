@@ -595,6 +595,11 @@
     .product-media { position: sticky; top: 0; }
     .save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.75rem; padding: 0.6rem 0.75rem; margin: 0 0 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06); }
     .save-bar .error { margin: 0; }
+    /* A swap_region wrapper around several cards: it keeps the page's layout as if it weren't there. */
+    .region { display: contents; }
+    /* Notices a region save brings while #flash is scrolled out of view float at the top for a moment. */
+    #flash.floating { position: fixed; top: 0.75rem; left: 50%; transform: translateX(-50%); z-index: 60; width: min(36rem, 92vw); }
+    #flash.floating > * { margin: 0 0 0.5rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); }
     .product-media img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 1rem; }
     .product-media h3 { font-size: 0.85rem; color: var(--muted); margin: 1.25rem 0 0.5rem; }
     .attr-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 0.5rem; margin-bottom: 0.5rem; }
@@ -960,7 +965,8 @@
           </div>
         {% endif %}
       </div>
-      {% for note in flash %}<p class="notice" role="status">{{ note }}</p>{% endfor %}
+      {# Always here: a swap_region form brings notices back into it (vimple/regions.py). #}
+      <div id="flash">{% for note in flash %}<p class="notice" role="status">{{ note }}</p>{% endfor %}</div>
       {% block content %}{% endblock %}
     </main>
   </div>
@@ -1076,7 +1082,7 @@
       });
       document.addEventListener("submit", function (event) {
         var form = event.target;
-        if (!form.hasAttribute || !form.hasAttribute("data-bulk")) return;
+        if (!form.hasAttribute || !form.hasAttribute("data-bulk") || form.hasAttribute("data-region")) return;
         var text = event.submitter && event.submitter.getAttribute("data-confirm");
         if (text && !window.confirm(text.replace("{n}", form.querySelector("[data-bulk-count]").textContent))) event.preventDefault();
       });
@@ -1525,6 +1531,8 @@
       }, true);
       document.addEventListener("submit", function (event) {
         var target = event.target;
+        // A region form (swap_region) stays on the page: it neither leaves nor asks.
+        if (target.hasAttribute("data-region")) return;
         if (target.hasAttribute("data-unapplied")) { leaving = true; return; }
         if (leaving || target.hasAttribute("hx-post") || target.hasAttribute("hx-get")) return;
         var form = dirtyForm();
@@ -1628,6 +1636,88 @@
       });
       // Back/forward from the browser's cache shows the page as it was left: clear the busy state.
       window.addEventListener("pageshow", reset);
+    })();
+  </script>
+  <script>
+    // Region forms (the swap_region tag, vimple/regions.py): the form posts as always, htmx follows the
+    // redirect and keeps only #<id> (plus #flash). An answer from another page (a create that opens the new
+    // object) or one without the region is opened as a page; an error answer shows in #flash. After a swap,
+    // body gets region-saved {region}, so a card that depends on it can reload (hx-trigger with a filter).
+    (function () {
+      function regionForm(detail) {
+        var elt = detail && detail.requestConfig && detail.requestConfig.elt;
+        return elt && elt.hasAttribute && elt.hasAttribute("data-region") ? elt : null;
+      }
+      function float() {
+        var flash = document.getElementById("flash");
+        if (!flash || !flash.children.length || flash.getBoundingClientRect().top >= 0) return;
+        flash.classList.add("floating");
+        setTimeout(function () { flash.classList.remove("floating"); }, 6000);
+      }
+      function say(text) {
+        var flash = document.getElementById("flash");
+        if (!flash) return;
+        var note = document.createElement("p");
+        note.className = "error";
+        note.setAttribute("role", "alert");
+        note.textContent = text;
+        flash.replaceChildren(note);
+        float();
+      }
+      document.body.addEventListener("htmx:beforeSwap", function (event) {
+        var form = regionForm(event.detail);
+        if (!form) return;
+        var xhr = event.detail.xhr;
+        if (xhr.status === 204) return;
+        if (xhr.status >= 400) {
+          event.detail.shouldSwap = false;
+          var text = (xhr.getResponseHeader("Content-Type") || "").indexOf("text/html") === 0 && xhr.responseText.indexOf("<html") >= 0
+            ? "" : (xhr.responseText || "").trim().slice(0, 300);
+          say(text || "That didn't save (error " + xhr.status + "). Reload the page and try again.");
+          return;
+        }
+        var region = form.getAttribute("data-region");
+        var url = null;
+        try { url = xhr.responseURL ? new URL(xhr.responseURL) : null; } catch (error) { url = null; }
+        if ((url && url.pathname !== window.location.pathname) || (xhr.responseText || "").indexOf('id="' + region + '"') < 0) {
+          event.detail.shouldSwap = false;
+          form.__regionLeft = true;
+          window.location.assign(url ? url.href : window.location.href);
+          return;
+        }
+        form.__regionSwapped = region;
+      });
+      // data-confirm (on the submitter or the form) asks before htmx sends: in the capture phase, because htmx's own
+      // submit listener sits on the form and an inline onsubmit can't stop it.
+      document.addEventListener("submit", function (event) {
+        var form = event.target;
+        if (!form.hasAttribute || !form.hasAttribute("data-region")) return;
+        var text = (event.submitter && event.submitter.getAttribute("data-confirm")) || form.getAttribute("data-confirm");
+        if (!text) return;
+        var count = form.querySelector("[data-bulk-count]");
+        if (!window.confirm(text.replace("{n}", count ? count.textContent : ""))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+      // The answer is the truth after a save: hx-preserve inputs inside the region (kept across polls) take
+      // the new ones, so ticks and typed boxes don't outlive the save.
+      document.body.addEventListener("htmx:beforeSwap", function (event) {
+        if (!regionForm(event.detail) || !event.detail.shouldSwap || !event.detail.target) return;
+        event.detail.target.querySelectorAll("[hx-preserve][id]").forEach(function (box) { box.id = box.id + "-before-save"; });
+      });
+      // afterRequest reaches body even when the swap replaced the form (htmx fires it on a parent still there).
+      document.body.addEventListener("htmx:afterRequest", function (event) {
+        var form = event.detail.elt;
+        if (!form || !form.__regionSwapped) return;
+        var region = form.__regionSwapped;
+        form.__regionSwapped = null;
+        // A form in a dialog outside the region (Pause, Edit): the save is done, the dialog closes.
+        var dialog = form.closest && form.closest("dialog");
+        if (dialog && dialog.open && form.isConnected) dialog.close();
+        float();
+        document.body.dispatchEvent(new CustomEvent("region-saved", { detail: { region: region } }));
+      });
     })();
   </script>
   <script>

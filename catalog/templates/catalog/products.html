@@ -48,6 +48,9 @@
       </select>
     </div>
   </form>
-  {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+  {# A selection action swaps only this list (swap_region). #}
+  <div class="region" id="list-region">
+  {% if bulk %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
   {% include "catalog/_products.html" %}
+  </div>
 {% endblock %}

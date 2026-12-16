@@ -1,9 +1,10 @@
 {% comment %}
   A list's selection bar, shown once something is ticked. Row checkboxes sit in the table with form="{{ bulk.id }}",
-  so the table needs no form of its own. bulk = vimple.deletion.bulk(...).
+  so the table needs no form of its own. bulk = vimple.deletion.bulk(...). With bulk_region (an element id
+  around the list), the action swaps only that element (swap_region).
   An action with a dialog opens it instead of posting; the dialog's form posts the ticked rows (base.html).
 {% endcomment %}
-<form id="{{ bulk.id }}" method="post" class="bulk-bar" data-bulk hidden>
+<form id="{{ bulk.id }}" method="post" class="bulk-bar" data-bulk hidden{% if bulk_region %} {% swap_region bulk_region %}{% endif %}>
   {% csrf_token %}
   {% for name, value in bulk.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
   <span><strong data-bulk-count>0</strong> selected</span>

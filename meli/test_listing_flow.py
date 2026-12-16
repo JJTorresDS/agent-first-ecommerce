@@ -1,5 +1,7 @@
 """Product page → draft → Post → back to the product, and New model's starts."""
 
+import json
+
 from accounts.models import Organization
 
 from .draft_views import LISTING_SENT
@@ -23,19 +25,26 @@ class ProductPageFlowTests(PerfumeDraftCase):
         ledger.record(self.organization, self.product, ledger.Kind.DAMAGE, ledger.OWN, -3)
         actions = self.actions()
         self.assertContains(actions, "No stock in the Depósito to list.")
-        self.assertContains(actions, f'hx-get="/catalog/meli/products/{self.product.pk}/ready/"')
+        self.assertContains(actions, f'hx-get="/catalog/meli/products/{self.product.pk}/ready/?place=product"')
         self.assertContains(actions, 'id="ready-dialog"')
-        # The dialog's save reloads the product page, which then shows the button.
+        # The dialog's save doesn't reload the product page: the card reads itself again (stock-changed) and shows the button.
         response = self.client.post(f"/catalog/meli/products/{self.product.pk}/ready/", {
-            "weight_g": "310", "height_cm": "17", "width_cm": "7.5", "length_cm": "3", "units": "2",
+            "weight_g": "310", "height_cm": "17", "width_cm": "7.5", "length_cm": "3", "units": "2", "place": "product",
         })
         self.assertEqual(response.status_code, 204)
-        self.assertEqual(response["HX-Refresh"], "true")
+        self.assertNotIn("HX-Refresh", response)
+        self.assertTrue(json.loads(response["HX-Trigger"])["stock-changed"]["listable"])
         self.assertContains(self.actions(), "Create Mercado Libre listing")
 
     def test_the_card_reloads_when_the_stock_card_saves(self):
         actions = self.actions()
-        self.assertContains(actions, f'hx-get="/catalog/meli/products/{self.product.pk}/" hx-trigger="stock-changed from:body"')
+        # Only a stock change that can change what it says (stock-changed listable) or a save of the product's fields.
+        self.assertContains(
+            actions,
+            f'hx-get="/catalog/meli/products/{self.product.pk}/" hx-trigger="stock-changed[detail.listable] from:body, '
+            "region-saved[detail.region=='product-edit'] from:body\"",
+            html=False,
+        )
 
     def test_create_listing_starts_from_the_linked_scraped_listing(self):
         scraped = prospect_for(self.organization, product=self.product, category_id="MLA1271", category_path="Belleza > Perfumes")
@@ -152,7 +161,7 @@ class DraftQuantityTests(PerfumeDraftCase):
         self.assertContains(page, f'name="quantity-{draft.pk}"')
         self.assertContains(page, 'data-original="1"')
         self.assertContains(page, 'value="apply_quantities" class="primary" data-apply hidden')
-        self.assertContains(page, "data-unapplied>")
+        self.assertContains(page, "data-unapplied hx-boost=")
         response = self.apply(draft, 3)
         self.assertContains(response, f"Quantity saved: draft #{draft.pk} → 3.")
         draft.refresh_from_db()

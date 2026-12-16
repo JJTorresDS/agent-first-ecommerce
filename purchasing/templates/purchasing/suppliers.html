@@ -5,8 +5,10 @@
 {% block content %}
   {% include "purchasing/_tabs.html" %}
   <div class="page-head"><h1>Suppliers</h1></div>
+  {# A selection action swaps only this list (swap_region). #}
+  <div class="region" id="list-region">
   {% if suppliers %}
-    {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+    {% if bulk %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
     <div class="card flush table-scroll">
       <table class="list">
         <thead><tr>{% if bulk %}{% include "_bulk_all.html" %}{% endif %}<th>Name</th><th>Tax id</th><th>Contact</th><th class="num">Purchases</th><th>Last purchase</th></tr></thead>
@@ -27,6 +29,7 @@
   {% else %}
     <div class="card empty"><p>No suppliers yet.</p></div>
   {% endif %}
+  </div>
   {% if can_edit %}
     <section class="card">
       <h2>Add supplier</h2>

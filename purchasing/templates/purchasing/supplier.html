@@ -4,11 +4,11 @@
 
 {% block content %}
   {% include "purchasing/_tabs.html" %}
-  <div class="page-head"><h1>{{ supplier.name }}</h1></div>
-  {% if saved %}<p class="notice">Supplier saved.</p>{% endif %}
-  <section class="card">
+  <div class="page-head"><h1 id="supplier-title">{{ supplier.name }}</h1></div>
+  <section class="card" id="supplier-edit">
+    {% if saved %}<p class="notice">Supplier saved.</p>{% endif %}
     <h2>Details</h2>
-    <form method="post" class="form-grid">
+    <form method="post" class="form-grid" {% swap_region "supplier-edit" also="supplier-title" %}>
       {% csrf_token %}
       {% for error in form.non_field_errors %}<p class="error wide">{{ error }}</p>{% endfor %}
       <fieldset class="form-grid wide"{% if not can_edit %} disabled{% endif %}>

@@ -13,6 +13,7 @@ from django.contrib import messages
 
 from accounts.access import require_app
 from vimple import deletion
+from vimple.regions import partial_request
 from accounts.models import AppAccess, can_edit_products, membership_for
 
 from .link_views import link_choices
@@ -216,7 +217,7 @@ def meli_listings(request):
         ).exclude(status="closed").exists(),
         "active_tab": "meli",
     }
-    template = "meli/_listings.html" if request.headers.get("HX-Request") == "true" else "meli/listings.html"
+    template = "meli/_listings.html" if partial_request(request) else "meli/listings.html"
     return render(request, template, context)
 
 

@@ -36,7 +36,9 @@ class FillInTests(PerfumeDraftCase):
         self.assertNotContains(dialog, 'name="list_price"', html=False)
         response = self.client.post(self.url, {**PACKAGE, "units": "4"})
         self.assertEqual(response.status_code, 204)
-        self.assertEqual(response["HX-Refresh"], "true")
+        # No reload: the list reads itself again on product-ready.
+        self.assertNotIn("HX-Refresh", response)
+        self.assertIn("product-ready", json.loads(response["HX-Trigger"]))
         self.product.refresh_from_db()
         self.assertEqual((self.product.weight_g, self.product.height_cm), (310, Decimal("17.0")))
         self.assertEqual(ledger.on_hand(self.product)[ledger.OWN], 4)
@@ -64,6 +66,20 @@ class FillInTests(PerfumeDraftCase):
         ready = json.loads(response["HX-Trigger"])["product-ready"]
         self.assertEqual((ready["available"], ready["done"]), (2, True))
         self.assertNotContains(self.client.get(f"/catalog/meli/new/{draft.pk}/"), 'id="ready-notice"', html=False)
+
+    def test_the_product_page_saves_without_reloading(self):
+        page = self.client.get(f"/catalog/meli/products/{self.product.pk}/")
+        self.assertContains(page, f'hx-get="{self.url}?place=product"', html=False)
+        response = self.client.post(self.url, {**PACKAGE, "units": "2", "place": "product"})
+        self.assertEqual(response.status_code, 204)
+        self.assertNotIn("HX-Refresh", response)
+        events = json.loads(response["HX-Trigger"])
+        # The product form takes the saved values in the browser; the Stock and Mercado Libre cards reload alone.
+        self.assertEqual(events["product-ready"]["fields"]["id_weight_g"], "310")
+        self.assertEqual(events["product-ready"]["fields"]["id_height_cm"], "17")
+        self.assertNotIn("id_units", events["product-ready"]["fields"])
+        self.assertEqual(events["stock-changed"], {"listable": True, "refresh": True})
+        self.assertEqual(ledger.on_hand(self.product)[ledger.OWN], 2)
 
     def test_another_organizations_product_is_not_found_or_changed(self):
         other = shared_seller("Other", user_id="777")

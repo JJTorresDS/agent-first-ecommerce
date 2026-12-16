@@ -8,8 +8,10 @@
     <h1>Models</h1>
     {% if can_edit %}<a class="accent" href="{% url 'catalog_new' %}">New model</a>{% endif %}
   </div>
+  {# A selection action swaps only this list (swap_region). #}
+  <div class="region" id="list-region">
   {% if models %}
-    {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+    {% if bulk %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
     <div class="card flush table-scroll">
       <table class="list">
         <thead><tr>{% if bulk %}{% include "_bulk_all.html" %}{% endif %}<th>Family</th><th>Name</th><th>Brand</th><th>Category</th><th class="num">Variants</th></tr></thead>
@@ -33,4 +35,5 @@
       <p class="muted">A model is one item, like Only 885 Eau de Parfum. Its variants (30ML, 100ML) are the products you sell.</p>
     </div>
   {% endif %}
+  </div>
 {% endblock %}

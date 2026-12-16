@@ -38,6 +38,9 @@
       <input id="date_to" type="date" name="date_to" value="{{ date_to }}">
     </div>
   </form>
-  {% if bulk %}{% include "_bulk_bar.html" %}{% endif %}
+  {# A selection action swaps only this list (swap_region). #}
+  <div class="region" id="list-region">
+  {% if bulk %}{% include "_bulk_bar.html" with bulk_region="list-region" %}{% endif %}
   {% include "purchasing/_purchases.html" %}
+  </div>
 {% endblock %}

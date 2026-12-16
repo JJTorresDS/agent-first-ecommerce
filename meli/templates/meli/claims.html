@@ -25,7 +25,7 @@
           <p class="muted">Kept up to date as Mercado Libre reports changes. Last full refresh {{ record.finished_at|date:"Y-m-d H:i" }}.</p>
         {% endif %}
       </div>
-      <form method="post" action="{% url 'mercadolibre_claims' %}" class="sync-actions">
+      <form method="post" action="{% url 'mercadolibre_claims' %}" class="sync-actions" {% swap_region "claim-sync" %}>
         {% csrf_token %}
         <button type="submit"{% if record and record.busy %} disabled{% endif %}>Refresh</button>
       </form>
