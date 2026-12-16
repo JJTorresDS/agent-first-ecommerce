@@ -51,6 +51,11 @@ MELI_AUTH_URL = os.environ.get(
 )
 MELI_TOKEN_URL = "https://api.mercadolibre.com/oauth/token"
 MELI_WEBHOOK_SECRET = os.environ.get("MELI_WEBHOOK_SECRET", "")
+# Mercado Pago (mercadopago app): its own OAuth application, created at Mercado Pago Developers.
+MERCADOPAGO_CLIENT_ID = os.environ.get("MERCADOPAGO_CLIENT_ID", "").strip()
+MERCADOPAGO_CLIENT_SECRET = os.environ.get("MERCADOPAGO_CLIENT_SECRET", "").strip()
+MERCADOPAGO_AUTH_URL = os.environ.get("MERCADOPAGO_AUTH_URL", "https://auth.mercadopago.com/authorization")
+MERCADOPAGO_API_URL = "https://api.mercadopago.com"
 # Mistral writes suggestions the user reviews (vimple/ai.py). Empty hides the AI buttons; tests never call it.
 MISTRAL_API_KEY = "" if sys.argv[1:2] == ["test"] else os.environ.get("MISTRAL_API_KEY", "").strip()
 MISTRAL_MODEL = os.environ.get("MISTRAL_MODEL", "").strip() or "mistral-small-latest"
@@ -113,6 +118,7 @@ INSTALLED_APPS = [
     "purchasing",
     "inventory",
     "support",
+    "mercadopago",
 ]
 
 MIDDLEWARE = [

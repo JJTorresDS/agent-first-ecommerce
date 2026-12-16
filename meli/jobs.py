@@ -26,6 +26,8 @@ NOTIFICATION_QUEUE = _key("notification", "queue")
 LISTINGS_QUEUE = _key("listings", "queue")
 SALES_QUEUE = _key("sales", "queue")
 DRAFTS_QUEUE = _key("drafts", "queue")
+# Mercado Pago imports into Cashflow (mercadopago.imports): they wait up to 90 s for the report.
+PAYMENTS_QUEUE = _key("payments", "queue")
 NOTIFICATION_TOPICS = {"questions", "messages", "items", "orders_v2", "post_purchase"}
 ACTIVE_TTL = 30 * 60
 DONE_TTL = 2 * 60
@@ -855,10 +857,16 @@ def _run_sales_sync(organization_id):
         close_old_connections()
 
 
+def _run_payments_payload(payload):
+    from mercadopago.imports import run_payload
+
+    run_payload(payload)
+
+
 # Replies have their own thread (REPLY_LANE): a person is waiting, and a sync or refresh
 # can take tens of seconds. The other thread takes the rest; BRPOP takes the first non-empty list.
 REPLY_LANE = (REPLY_QUEUE,)
-WORKER_QUEUES = (NOTIFICATION_QUEUE, QUEUE, LISTINGS_QUEUE, SALES_QUEUE, REFRESH_QUEUE, DRAFTS_QUEUE)
+WORKER_QUEUES = (NOTIFICATION_QUEUE, QUEUE, LISTINGS_QUEUE, SALES_QUEUE, REFRESH_QUEUE, DRAFTS_QUEUE, PAYMENTS_QUEUE)
 
 
 def run_next_job(block_seconds=BLOCK_SECONDS, queues=WORKER_QUEUES):
@@ -879,6 +887,7 @@ def run_next_job(block_seconds=BLOCK_SECONDS, queues=WORKER_QUEUES):
         SALES_QUEUE: _run_sales_sync,
         REFRESH_QUEUE: _run_refresh,
         DRAFTS_QUEUE: _run_drafts_payload,
+        PAYMENTS_QUEUE: _run_payments_payload,
     }
     handlers[queue](value)
     return True

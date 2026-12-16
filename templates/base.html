@@ -915,6 +915,12 @@
             {% endif %}
           </details>
           {% endwith %}
+          {% if can_open_cashflow %}
+            <a class="nav-link{% if url_name|slice:':12' == 'mercadopago_' %} active{% endif %}" href="{% url 'mercadopago_settings' %}" title="Mercado Pago">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="12" height="8.5" rx="1.5"/><path d="M2 7h12M4.5 10.2h2.5"/></svg>
+              <span class="nav-text">Mercado Pago</span>
+            </a>
+          {% endif %}
         </div>
       {% endif %}
       <div class="sidebar-footer">

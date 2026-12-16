@@ -44,6 +44,13 @@ from meli.link_views import meli_draft_link, meli_listing_link
 from meli.group_views import meli_group, meli_group_new, meli_group_pick
 from meli.category_views import meli_variation_options
 from meli.listing_views import meli_listing_history, meli_listing_row, meli_listings
+from mercadopago.views import (
+    mercadopago_callback,
+    mercadopago_connect,
+    mercadopago_disconnect,
+    mercadopago_import,
+    mercadopago_settings,
+)
 from meli.views import (
     mercadolibre_callback,
     mercadolibre_connect,
@@ -159,6 +166,11 @@ urlpatterns = [
     path("inbox/<uuid:conversation_id>/unread/", inbox_mark_unread, name="inbox_mark_unread"),
     path("inbox/read-all/", inbox_mark_all_read, name="inbox_mark_all_read"),
     path("meli/", mercadolibre_settings, name="mercadolibre_settings"),
+    path("mercadopago/", mercadopago_settings, name="mercadopago_settings"),
+    path("mercadopago/connect/", mercadopago_connect, name="mercadopago_connect"),
+    path("mercadopago/callback/", mercadopago_callback, name="mercadopago_callback"),
+    path("mercadopago/disconnect/", mercadopago_disconnect, name="mercadopago_disconnect"),
+    path("mercadopago/import/", mercadopago_import, name="mercadopago_import"),
     path("meli/claims/", mercadolibre_claims, name="mercadolibre_claims"),
     path("meli/questions/", mercadolibre_questions, name="mercadolibre_questions"),
     path(

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Mercado Pago{% endblock %}
+
+{% block content %}
+  <div class="page-head"><h1>Mercado Pago</h1></div>
+  <p class="page-lead">Connect your Mercado Pago account to bring its sales, fees, shipping, taxes and withdrawals into Cashflow.</p>
+
+  <section class="card" id="mp-connection">
+    <h2>Connection</h2>
+    {% if account %}
+      <p>Connected: Mercado Pago account <span class="mono">{{ account.mp_user_id }}</span>{% if account.connected_by %} <span class="muted">· by {{ account.connected_by }}</span>{% endif %}.</p>
+      {% if can_edit %}
+        <form method="post" action="{% url 'mercadopago_disconnect' %}" data-confirm="Disconnect Mercado Pago? Movements already imported stay in Cashflow." {% swap_region "mp-connection" also="mp-import" %}>
+          {% csrf_token %}
+          <div class="actions"><span></span><button class="danger" type="submit">Disconnect</button></div>
+        </form>
+      {% endif %}
+    {% elif not configured %}
+      <p class="muted">Mercado Pago isn't set up on this server yet: it needs the application's MERCADOPAGO_CLIENT_ID and MERCADOPAGO_CLIENT_SECRET.</p>
+    {% elif can_edit %}
+      <p class="muted">You sign in on Mercado Pago and allow Vimple to read your account. Vimple never moves money.</p>
+      <div class="actions"><span></span><a class="accent" href="{% url 'mercadopago_connect' %}">Connect Mercado Pago</a></div>
+    {% else %}
+      <p class="muted">Not connected. An owner or admin can connect it.</p>
+    {% endif %}
+  </section>
+
+  {% if account or record %}{% include "mercadopago/_import.html" %}{% else %}<section id="mp-import" hidden></section>{% endif %}
+{% endblock %}

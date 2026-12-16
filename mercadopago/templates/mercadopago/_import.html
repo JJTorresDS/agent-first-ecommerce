@@ -1,0 +1,33 @@
+{% comment %}
+  The import card. While an import is queued or running it polls ?poll=import every 3 s (204 until done).
+  Import now swaps only this card (swap_region).
+{% endcomment %}
+<section class="card sync-card" id="mp-import"{% if record and record.busy %} hx-get="{% url 'mercadopago_settings' %}?poll=import" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  <div>
+    <h2>Import into Cashflow</h2>
+    {% if record and record.busy %}
+      <p class="sync-line"><span class="spinner" aria-hidden="true"></span>Asking Mercado Pago for the report…</p>
+    {% elif record and record.state == "waiting" %}
+      <p class="sync-line">Mercado Pago is still preparing the report. Import again in a minute to pick it up.</p>
+    {% elif record and record.state == "failed" %}
+      <p class="sync-line"><span class="error">Last import failed: {{ record.error }}</span></p>
+    {% elif record and record.state == "ok" %}
+      <p class="sync-line">Last import {{ record.finished_at|date:"Y-m-d H:i" }}: {{ record.created }} new movement{{ record.created|pluralize }} from {{ record.rows }} report row{{ record.rows|pluralize }}.</p>
+    {% endif %}
+    {% if record.synced_until and not first_import %}
+      <p class="muted">Imported up to {{ record.synced_until|date:"Y-m-d H:i" }}. The next import starts there.{% if record.created %} <a href="{% url 'cashflow' %}">See them in Cashflow</a>{% endif %}</p>
+    {% elif account %}
+      <p class="muted">Each sale comes in as income, with its fee, installment cost, shipping and taxes as separate costs. Refunds, withholdings and withdrawals (as transfers) come in too. Importing twice adds nothing.</p>
+    {% endif %}
+  </div>
+  {% if account and can_edit %}
+    <form method="post" action="{% url 'mercadopago_import' %}" class="sync-actions" {% swap_region "mp-import" %}>
+      {% csrf_token %}
+      {% if first_import %}
+        <label class="muted" for="mp-start">From</label>
+        <input type="date" id="mp-start" name="start" value="{{ first_from }}" required>
+      {% endif %}
+      <button class="accent" type="submit"{% if record and record.busy %} disabled{% endif %}>{% if record.state == "waiting" %}Check again{% else %}Import now{% endif %}</button>
+    </form>
+  {% endif %}
+</section>
