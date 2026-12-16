@@ -117,6 +117,9 @@ class ImportTests(TestCase):
         make_config.assert_called_once()
         self.assertEqual(make_config.call_args.args[0], "mp-access")
         self.assertEqual(make_config.call_args.args[1]["report_translation"], "en")
+        # Mercado Pago refuses settings without the switches ("Invalid execute_after_withdrawal").
+        self.assertIs(make_config.call_args.args[1]["execute_after_withdrawal"], False)
+        self.assertIs(make_config.call_args.args[1]["include_withdrawal_at_end"], False)
         begin, end = make_report.call_args.args[1:]
         self.assertAlmostEqual((end - begin).days, imports.FIRST_IMPORT_DAYS, delta=1)
         download.assert_called_once_with("mp-access", "vimple-release-1.csv")
@@ -149,6 +152,12 @@ class ImportTests(TestCase):
         self.assertEqual((record.state, record.error), (MercadoPagoImport.State.FAILED, "invalid_begin_date"))
         record, *_ = self.run_with(create=MercadoPagoError("Invalid token", 401))
         self.assertEqual(record.error, "Mercado Pago refused the connection. Connect it again.")
+        with patch("mercadopago.client.create_report_config", side_effect=MercadoPagoError("Invalid columns", 400)), patch(
+            "mercadopago.client.report_config", return_value=None
+        ), patch("mercadopago.client.create_report") as make_report:
+            record = run_import(self.organization)
+        make_report.assert_not_called()
+        self.assertEqual(record.error, "Mercado Pago refused Vimple's report settings: Invalid columns.")
         record, *_ = self.run_with(report="DATE,SOURCE_ID\n")
         self.assertIn("leave out RECORD_TYPE", record.error)
         self.assertIsNone(record.task_id)

@@ -54,6 +54,12 @@ CONFIG = {
     "display_timezone": "GMT-03",
     "report_translation": "en",
     "separator": ",",
+    # Mercado Pago refuses the settings without these ("Invalid execute_after_withdrawal"): send every switch.
+    "include_withdrawal_at_end": False,
+    "check_available_balance": False,
+    "compensate_detail": False,
+    "execute_after_withdrawal": False,
+    "scheduled": False,
 }
 
 # Cashflow's categories: profit (income), cost, transfer (between your own accounts).
@@ -224,8 +230,11 @@ def _ensure_config(token):
         try:
             client.create_report_config(token, CONFIG)
         except MercadoPagoError as error:
-            if error.status != 409:  # Created meanwhile: fine.
-                raise
+            if error.status == 409:  # Created meanwhile: fine.
+                return
+            if error.status == 400:
+                raise ImportProblem(f"Mercado Pago refused Vimple's report settings: {error.message}.") from None
+            raise
 
 
 def _wait(token, task_id):
