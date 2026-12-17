@@ -265,3 +265,66 @@ class PageTests(TestCase):
         MercadoPagoImport.objects.filter(organization=self.organization).update(state="ok", created=3, rows=2, finished_at=timezone.now())
         poll = self.client.get("/mercadopago/?poll=import", HTTP_HX_REQUEST="true")
         self.assertContains(poll, "3 new movements")
+
+
+class TokenApiTests(TestCase):
+    URL = "/api/mercadopago/token"
+
+    def setUp(self):
+        from accounts.models import OrganizationApiKey
+
+        self.organization = Organization.objects.create(name="Seller")
+        self.owner = member(self.organization, apps=(AppAccess.App.CASHFLOW,))
+        self.account = account(self.organization)
+        self.raw = OrganizationApiKey.generate(self.organization, self.owner)
+
+    def get(self, organization=None, key=None):
+        return self.client.get(
+            self.URL, {"organization": str(organization or self.organization.pk)},
+            HTTP_AUTHORIZATION=f"Bearer {key or self.raw}",
+        )
+
+    def test_the_key_gets_its_organizations_token_and_never_the_refresh_token(self):
+        from accounts.models import OrganizationApiKey
+
+        response = self.get()
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual((body["access_token"], body["token_type"], body["mp_user_id"]), ("mp-access", "Bearer", "900"))
+        self.assertNotIn("mp-refresh", response.content.decode())
+        self.assertIsNotNone(OrganizationApiKey.objects.get().last_used_at)
+
+    def test_no_or_wrong_key_is_refused(self):
+        self.assertEqual(self.client.get(self.URL, {"organization": str(self.organization.pk)}).status_code, 401)
+        self.assertEqual(self.get(key="vk_nope").status_code, 401)
+
+    def test_a_key_never_reaches_another_organization(self):
+        from accounts.models import OrganizationApiKey
+
+        other = Organization.objects.create(name="Other")
+        account(other, user_id="555")
+        theirs = OrganizationApiKey.generate(other, member(other, username="bea"))
+        self.assertEqual(self.get(organization=other.pk).status_code, 404)
+        self.assertEqual(self.get(key=theirs).status_code, 404)
+        self.assertEqual(self.get(organization="not-a-uuid").status_code, 422)
+
+    def test_not_connected(self):
+        self.account.delete()
+        response = self.get()
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("Mercado Pago isn't connected", response.json()["detail"])
+
+    def test_an_expiring_token_is_renewed_by_vimple_and_a_refusal_answers_503(self):
+        MercadoPagoAccount.objects.update(expires_at=timezone.now() + timedelta(hours=1))
+        answer = {"access_token": "mp-access-2", "refresh_token": "mp-refresh-2", "expires_in": 15552000, "user_id": 900}
+        with patch("mercadopago.client.refresh_access_token", return_value=answer) as refresh:
+            response = self.get()
+        refresh.assert_called_once_with("mp-refresh")
+        self.assertEqual(response.json()["access_token"], "mp-access-2")
+        self.assertNotIn("mp-refresh-2", response.content.decode())
+        MercadoPagoAccount.objects.update(expires_at=timezone.now() + timedelta(hours=1))
+        with patch("mercadopago.client.refresh_access_token", side_effect=MercadoPagoError("invalid_grant", 400)):
+            response = self.get()
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("invalid_grant", response.json()["detail"])
+        self.assertNotIn("mp-refresh", response.content.decode())

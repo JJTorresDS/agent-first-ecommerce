@@ -222,6 +222,7 @@ def _organization_context(request, membership, error=""):
         ),
         # For the curl example: where another service of the owner's calls with the key.
         "api_token_url": request.build_absolute_uri("/api/meli/token") if is_owner else "",
+        "api_mercadopago_url": request.build_absolute_uri("/api/mercadopago/token") if is_owner else "",
     }
 
 

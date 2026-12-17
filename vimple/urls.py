@@ -74,9 +74,11 @@ from meli.prospect_views import (
     meli_product_competitors,
 )
 from meli.token_api import router as meli_token_router
+from mercadopago.token_api import router as mercadopago_token_router
 from tasks.api import api
 
 api.add_router("/meli", meli_token_router)
+api.add_router("/mercadopago", mercadopago_token_router)
 api.add_router("/meli", meli_prospect_router)
 from tasks.views import (
     cashflow_csv,

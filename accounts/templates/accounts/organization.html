@@ -48,6 +48,7 @@
             <div class="actions">
               <button type="button" id="copy-api-curl" data-url="{% url 'organization_api_key_copy' %}">Copy command</button>
             </div>
+            <p class="muted">Mercado Pago's token: the same call to <span class="mono">{{ api_mercadopago_url }}</span>.</p>
           </details>
         {% else %}
           <p class="error">This key was created on another server and can't be copied here. Regenerate it to get one you can copy.</p>
