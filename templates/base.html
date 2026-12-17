@@ -1559,6 +1559,36 @@
   </script>
   <div id="page-progress" aria-hidden="true"></div>
   <script>
+    // CSRF: signing in, View as and Exit give the browser a new token (csrftoken cookie), so a page opened
+    // before that (in another tab) holds an old one and its forms would fail ("CSRF verification failed").
+    // Every form, htmx request and fetch on the page takes the cookie's current token instead.
+    (function () {
+      function token() {
+        var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+      }
+      function refresh() {
+        var value = token();
+        if (!value) return "";
+        document.querySelectorAll('input[name="csrfmiddlewaretoken"]').forEach(function (box) { box.value = value; });
+        return value;
+      }
+      // Capture phase: before htmx and the page's own handlers read the form.
+      document.addEventListener("submit", refresh, true);
+      document.addEventListener("click", refresh, true);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+      window.addEventListener("pageshow", refresh);
+      document.body.addEventListener("htmx:configRequest", function (event) {
+        if (event.detail.verb === "get") return;
+        var value = refresh();
+        if (!value) return;
+        event.detail.headers["X-CSRFToken"] = value;
+        var data = event.detail.formData;
+        if (data && data.has && data.has("csrfmiddlewaretoken")) data.set("csrfmiddlewaretoken", value);
+      });
+    })();
+  </script>
+  <script>
     // Click feedback. A submitted form or a followed link runs the top bar and marks the pressed button busy
     // (a spinner; no second submit) until the next page shows. An htmx request started by a click, submit or
     // change does the same until it answers. Polls (hx-trigger every …) and typing don't.
